@@ -1,0 +1,35 @@
+version: "2"
+
+linters:
+  default: all
+  disable:
+    - cyclop
+    - funlen
+    - gochecknoglobals
+    - gochecknoinits
+    - gomoddirectives
+    - intrange
+    - lll
+    - maintidx
+    - nlreturn
+    - nonamedreturns
+    - paralleltest
+    - tagalign
+    - tagliatelle
+    - varnamelen
+    - wrapcheck
+    - wsl
+    - wsl_v5
+  settings:
+    depguard:
+      rules:
+        main:
+          deny:
+            - pkg: log
+              desc: use an internal structured logger or the stdlib slog package
+            - pkg: github.com/pkg/errors
+              desc: use fmt.Errorf with %w
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
