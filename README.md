@@ -11,6 +11,14 @@ for Claude Code on Windows (versions 2.1.222–2.1.228). This repo's narrower
 claim is the combination neither published: an open repo, per-row version
 pins, committed raw captures, and CI regeneration.
 
+## Live matrix
+
+https://parthkadam11.github.io/Btell/site/
+
+Each row links its raw capture and, where a live reproduction exists, the
+exact reproduce command. Rows without a live capture are `NOT-EVALUATED`,
+never inferred PASS/FAIL.
+
 ## Status
 
 The Claude Code deny smoke is green. Codex is **NOT-EVALUATED**. Gemini and Copilot are **NOT-EVALUATED** until their CLIs are installed and live captures verified.
@@ -23,13 +31,14 @@ go run ./cmd/runner matrix
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/smoke-claude.ps1
 ```
 
-Open `site/index.html` through a local HTTP server:
+Open the matrix through a local HTTP server from the repo root:
 
 ```powershell
 python -m http.server 8080
 ```
 
-Then open `http://localhost:8080/site/`.
+Then open `http://localhost:8080/site/`. Raw capture links resolve to
+`../runs/...` from that page.
 
 ## Honesty states
 

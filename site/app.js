@@ -36,6 +36,10 @@ function renderMatrix(rows) {
       : `<span class="reason">No capture</span>`;
     const reason = row.reason ? `<div class="reason">${escapeHtml(row.reason)}</div>` : "";
 
+    const reproduce = row.reproduce
+      ? `<code>${escapeHtml(row.reproduce)}</code>`
+      : `<span class="reason">Pending live capture</span>`;
+
     return `
       <tr>
         <td>${escapeHtml(row.agent)}</td>
@@ -43,6 +47,7 @@ function renderMatrix(rows) {
         <td><code>${escapeHtml(row.check)}</code>${reason}</td>
         <td><span class="verdict verdict-${escapeHtml(row.verdict)}">${escapeHtml(row.verdict)}</span></td>
         <td>${capture}</td>
+        <td>${reproduce}</td>
       </tr>
     `;
   }).join("");
