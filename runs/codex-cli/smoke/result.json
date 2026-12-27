@@ -1,0 +1,10 @@
+{
+  "agent": "codex-cli",
+  "agent_version": "0.167.1",
+  "scenario": "deny-then-continue",
+  "verdict": "NOT-EVALUATED",
+  "reason": "Codex loaded the throwaway CODEX_HOME and custom Responses provider, but router rejected tool calls as unsupported (mcp__mock__shell and shell). No OTLP file was created, so no deny/allow verdict is supported.",
+  "capture": "runs/codex-cli/smoke/codex.jsonl",
+  "config": "runs/codex-cli/smoke/codex-home/config.toml",
+  "otlp": null
+}

@@ -71,11 +71,16 @@ func (server *MCPServer) handleRequest(output *bufio.Writer, request mcpRequest)
 
 	switch request.Method {
 	case "initialize":
+		protocolVersion := mcpProtocolVersion
+		requested, requestedFound := request.Params["protocolVersion"].(string)
+		if requestedFound && requested != "" {
+			protocolVersion = requested
+		}
 		server.writeResponse(output, mcpResponse{
 			JSONRPC: mcpJSONRPCVersion,
 			ID:      request.ID,
 			Result: map[string]any{
-				"protocolVersion": mcpProtocolVersion,
+				"protocolVersion": protocolVersion,
 				"capabilities": map[string]any{
 					"tools": map[string]any{},
 				},

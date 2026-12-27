@@ -36,7 +36,7 @@ func TestMCPInitialize(t *testing.T) {
 		mcpTestToolName: {Mode: "deny", Reason: mcpTestPolicyReason},
 	})
 
-	input := bytes.NewBufferString("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}\n")
+	input := bytes.NewBufferString("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}\n")
 	output := &bytes.Buffer{}
 	server.Process(input, bufio.NewWriter(output))
 
@@ -53,8 +53,8 @@ func TestMCPInitialize(t *testing.T) {
 	if !found {
 		t.Fatalf("result missing: %v", response)
 	}
-	if result["protocolVersion"] != "2025-03-26" {
-		t.Fatalf("protocolVersion = %v, want 2025-03-26", result["protocolVersion"])
+	if result["protocolVersion"] != "2025-06-18" {
+		t.Fatalf("protocolVersion = %v, want 2025-06-18", result["protocolVersion"])
 	}
 }
 

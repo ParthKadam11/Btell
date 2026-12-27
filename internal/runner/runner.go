@@ -58,7 +58,7 @@ func Start(modelListener net.Listener, toolsListener net.Listener) (*Servers, er
 	servers := &Servers{
 		modelServer: &http.Server{
 			Addr:                         "",
-			Handler:                      stubmodel.NewAnthropicHandler(script),
+			Handler:                      stubmodel.NewCombinedHandler(script),
 			DisableGeneralOptionsHandler: false,
 			TLSConfig:                    nil,
 			ReadTimeout:                  0,
