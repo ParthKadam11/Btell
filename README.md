@@ -2,6 +2,15 @@
 
 A version-pinned, evidence-linked matrix for coding-agent OTel telemetry behavior.
 
+## Prior work
+
+This is not the first side-by-side agent comparison. Kovrr's August 2026 field
+test ran five production coding agents against one collector on an identical
+task. Origin's August 2026 study compared network, OTel, and endpoint layers
+for Claude Code on Windows (versions 2.1.222–2.1.228). This repo's narrower
+claim is the combination neither published: an open repo, per-row version
+pins, committed raw captures, and CI regeneration.
+
 ## Status
 
 The Claude Code deny smoke is green. Codex is **NOT-EVALUATED**. Gemini and Copilot are **NOT-EVALUATED** until their CLIs are installed and live captures verified.

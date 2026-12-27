@@ -75,7 +75,8 @@ Weekly cron regenerates the matrix and opens an issue when a row changes
   links, stable version+hash URLs, `make reproduce`, weekly CI diff+issue.
   Check: third party reproduces one row on a clean machine from printed config.
 - [ ] **U12 — Upstream submission.** Rows in AAIF #81 shape, tests via #42, results
-  via #47, packet to OTel GenAI SIG. Then public post (standards first).
+  via #47, packet to OTel GenAI SIG. Then public post (standards first), under
+  the SPEC-v2 framing rule: credit Kovrr and Origin; never claim first.
   Check: rows filed upstream; maintenance cron live.
 
 ## D5 kill / pivot rules (from verification report)
