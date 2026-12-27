@@ -1,5 +1,19 @@
 SHELL := /bin/sh
 
+.PHONY: matrix smoke-claude smoke-codex
+
+matrix:
+	go run ./cmd/runner matrix
+
+site: matrix
+	python -m http.server 8080
+
+smoke-claude:
+	pwsh -NoProfile -ExecutionPolicy Bypass -File ./scripts/smoke-claude.ps1
+
+smoke-codex:
+	pwsh -NoProfile -ExecutionPolicy Bypass -File ./scripts/smoke-codex.ps1
+
 .PHONY: check test lint fmt build tools
 
 check: fmt lint test build

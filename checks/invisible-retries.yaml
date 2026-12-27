@@ -1,0 +1,7 @@
+id: invisible-retries
+gap: retries invisible and failed attempt tokens absent
+source: AAIF PR 71
+applies_to: [span, log]
+assert: |
+  every retry attempt must be linked and failed attempt tokens included
+evidence: attempt ids + token attributes

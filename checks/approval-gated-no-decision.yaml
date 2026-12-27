@@ -1,0 +1,7 @@
+id: approval-gated-no-decision
+gap: no decision record for an approval-gated action
+source: AAIF PR 71
+applies_to: [span, log]
+assert: |
+  approval-gated tool calls must emit an explicit allowed or denied decision
+evidence: tool use id + approval decision record

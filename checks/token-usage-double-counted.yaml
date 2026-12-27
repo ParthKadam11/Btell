@@ -1,0 +1,7 @@
+id: token-usage-double-counted
+gap: token usage double or triple counted across spans
+source: AAIF PR 71
+applies_to: [span, metric]
+assert: |
+  one logical request must not add token usage to more than one authoritative total
+evidence: request id + span and metric token values

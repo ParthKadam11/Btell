@@ -1,0 +1,40 @@
+# Agent telemetry gap matrix
+
+A version-pinned, evidence-linked matrix for coding-agent OTel telemetry behavior.
+
+## Status
+
+The Claude Code deny smoke is green. Codex is **NOT-EVALUATED**. Gemini and Copilot are **NOT-EVALUATED** until their CLIs are installed and live captures verified.
+
+## Run
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/check.ps1
+go run ./cmd/runner matrix
+powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/smoke-claude.ps1
+```
+
+Open `site/index.html` through a local HTTP server:
+
+```powershell
+python -m http.server 8080
+```
+
+Then open `http://localhost:8080/site/`.
+
+## Honesty states
+
+- `PASS`: captured behavior satisfies the check.
+- `FAIL`: captured behavior does not satisfy the check.
+- `NOT-EVALUATED`: no live, reproducible verdict exists.
+- `EMITTER-OFF`: emitter was explicitly disabled.
+- `capture-failed`: no usable canary/capture exists.
+
+Empty captures never become PASS or FAIL.
+
+## Evidence
+
+- `runs/claude-code/smoke/` is a live Claude 2.1.178 deny capture.
+- `runs/codex-cli/smoke/result.json` records Codex NOT-EVALUATED evidence.
+- `runs/gemini-cli/smoke/result.json` records Gemini NOT-EVALUATED evidence.
+- `runs/copilot-cli/smoke/result.json` records Copilot NOT-EVALUATED evidence.

@@ -1,0 +1,7 @@
+id: conversation-boundary-missing
+gap: conversation boundary marker missing
+source: AAIF PR 71
+applies_to: [span, log]
+assert: |
+  a new user turn must have a conversation boundary marker
+evidence: interaction id + boundary record

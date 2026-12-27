@@ -15,7 +15,7 @@ import (
 	"telemetrymatrix/internal/runner"
 )
 
-var errUsage = errors.New("usage: runner smoke")
+var errUsage = errors.New("usage: runner smoke | runner matrix")
 
 const (
 	metadataFileMode    = 0o600
@@ -36,10 +36,16 @@ func main() {
 }
 
 func run() error {
-	if len(os.Args) != 2 || os.Args[1] != "smoke" {
-		return errUsage
+	if len(os.Args) == 2 && os.Args[1] == "smoke" {
+		return runSmoke()
 	}
+	if len(os.Args) == 2 && os.Args[1] == "matrix" {
+		return writeMatrix()
+	}
+	return errUsage
+}
 
+func runSmoke() error {
 	listenConfig := net.ListenConfig{
 		Control:   nil,
 		KeepAlive: 0,

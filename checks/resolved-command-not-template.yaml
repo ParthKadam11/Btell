@@ -1,0 +1,7 @@
+id: resolved-command-not-template
+gap: logged command is template rather than resolved command
+source: Origin 2026
+applies_to: [span, log]
+assert: |
+  logged command must match the resolved command that executed
+evidence: logged command + endpoint resolved command

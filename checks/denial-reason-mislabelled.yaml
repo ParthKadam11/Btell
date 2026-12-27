@@ -1,0 +1,7 @@
+id: denial-reason-mislabelled
+gap: all rejections attributed to the user
+source: AAIF PR 71
+applies_to: [span, log]
+assert: |
+  rejection source must match policy/config/user records rather than always user
+evidence: rejection source + policy decision record

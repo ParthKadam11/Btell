@@ -1,0 +1,7 @@
+id: sub-agent-unlinked
+gap: sub-agent or background work unlinked from originating turn
+source: AAIF PR 71
+applies_to: [span, log]
+assert: |
+  sub-agent and background work must link to originating session and trace
+evidence: child trace id + parent trace id

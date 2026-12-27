@@ -1,0 +1,7 @@
+id: cached-tokens-miscounted
+gap: cached tokens counted two different ways
+source: AAIF PR 71
+applies_to: [span, metric]
+assert: |
+  cached token dimensions must be mutually exclusive and consistently defined
+evidence: cache attributes + provider-defined usage

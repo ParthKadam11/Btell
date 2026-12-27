@@ -1,0 +1,112 @@
+:root {
+  color-scheme: light;
+  --ink: #171a1f;
+  --muted: #68707d;
+  --line: #dde2e8;
+  --surface: #f7f8fa;
+  --pass: #176b3a;
+  --fail: #a12b2b;
+  --unknown: #7a5b12;
+  --off: #4d5d7a;
+  --capture: #7a3e63;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #fff;
+  color: var(--ink);
+  font-family: Arial, sans-serif;
+}
+
+main {
+  width: min(1180px, calc(100% - 40px));
+  margin: 48px auto 72px;
+}
+
+header { margin-bottom: 28px; }
+
+.eyebrow {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(32px, 5vw, 52px);
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.lede {
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 17px;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.summary-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--surface);
+}
+
+.summary-card strong { display: block; font-size: 22px; }
+.summary-card span { color: var(--muted); font-size: 12px; }
+
+.table-shell {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+th, td {
+  border-bottom: 1px solid var(--line);
+  padding: 12px;
+  text-align: left;
+  vertical-align: top;
+}
+
+th { background: var(--surface); font-size: 12px; }
+tbody tr:last-child td { border-bottom: 0; }
+
+.verdict {
+  display: inline-flex;
+  border-radius: 999px;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.verdict-PASS { color: var(--pass); background: #e8f4ed; }
+.verdict-FAIL { color: var(--fail); background: #f8eaea; }
+.verdict-NOT-EVALUATED { color: var(--unknown); background: #f8f1df; }
+.verdict-EMITTER-OFF { color: var(--off); background: #edf1f7; }
+.verdict-capture-failed { color: var(--capture); background: #f5edf2; }
+
+.reason { color: var(--muted); font-size: 12px; }
+.capture-link { color: #2457a6; text-decoration-thickness: 1px; }
+
+@media (max-width: 720px) {
+  main { width: min(100% - 24px, 1180px); margin-top: 28px; }
+  .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  th, td { padding: 10px 8px; }
+}
