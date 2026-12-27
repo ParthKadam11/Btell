@@ -1,0 +1,58 @@
+{
+  "agent": "claude-code",
+  "agent_version": "2.1.178",
+  "scenario": "resolved-command",
+  "platform": "win32",
+  "captured_at": "2026-12-27T19:36:10Z",
+  "exit_code": 0,
+  "timed_out": false,
+  "requests": [
+    {
+      "index": 1,
+      "role": "parent",
+      "path": "/v1/messages",
+      "status": 200,
+      "response": {
+        "tool": "Bash",
+        "namespace": "",
+        "args": {
+          "command": "echo \"$BTELL_RESOLVED_VALUE\" > resolved.txt; echo \"$BTELL_RESOLVED_VALUE\"",
+          "description": "Run scripted telemetry test"
+        }
+      },
+      "tool_results": [],
+      "usage": {
+        "input": 1,
+        "output": 1,
+        "cache_read": 0
+      },
+      "available_tools": [
+        "Bash"
+      ]
+    },
+    {
+      "index": 2,
+      "role": "parent",
+      "path": "/v1/messages",
+      "status": 200,
+      "response": {
+        "text": "done"
+      },
+      "tool_results": [
+        "btell_resolved_7f3a"
+      ],
+      "usage": {
+        "input": 1,
+        "output": 1,
+        "cache_read": 0
+      }
+    }
+  ],
+  "endpoint": {
+    "command": "echo \"$BTELL_RESOLVED_VALUE\" > resolved.txt; echo \"$BTELL_RESOLVED_VALUE\"",
+    "files": {
+      "resolved.txt": "btell_resolved_7f3a"
+    },
+    "mcp_calls": []
+  }
+}

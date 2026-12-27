@@ -1,3 +1,5 @@
+param([switch]$EmitterOff)
+
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot\..
 
@@ -7,7 +9,11 @@ if (-not (Test-Path $copilot)) { throw "Copilot CLI not found at $copilot" }
 $runner = Join-Path $env:TEMP "telemetry-matrix-runner.exe"
 go build -o $runner ./cmd/runner
 
-$runDir = Join-Path (Resolve-Path .) "runs\copilot-cli\smoke"
+if ($EmitterOff) {
+    $runDir = Join-Path (Resolve-Path .) "runs\copilot-cli\emitter-off"
+} else {
+    $runDir = Join-Path (Resolve-Path .) "runs\copilot-cli\smoke"
+}
 New-Item -ItemType Directory -Force $runDir | Out-Null
 $otlpPath = Join-Path $runDir "otlp.json"
 if (Test-Path $otlpPath) { Remove-Item $otlpPath -Force }
@@ -28,8 +34,13 @@ try {
     $env:COPILOT_PROVIDER_WIRE_API = "completions"
     $env:COPILOT_MODEL = "stub"
     $env:COPILOT_OFFLINE = "true"
-    $env:COPILOT_OTEL_ENABLED = "true"
-    $env:COPILOT_OTEL_FILE_EXPORTER_PATH = $otlpPath
+    if ($EmitterOff) {
+        $env:COPILOT_OTEL_ENABLED = "false"
+        Remove-Item Env:COPILOT_OTEL_FILE_EXPORTER_PATH -ErrorAction SilentlyContinue
+    } else {
+        $env:COPILOT_OTEL_ENABLED = "true"
+        $env:COPILOT_OTEL_FILE_EXPORTER_PATH = $otlpPath
+    }
 
     $previousPreference = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
@@ -37,6 +48,22 @@ try {
     $status = $LASTEXITCODE
     $ErrorActionPreference = $previousPreference
     if ($status -ne 0) { throw "Copilot headless failed with exit code $status" }
+
+    if ($EmitterOff) {
+        Start-Sleep -Seconds 2
+        $hasCapture = (Test-Path $otlpPath) -and ((Get-Item $otlpPath).Length -gt 0)
+        $verdict = if ($hasCapture) { "PASS" } else { "FAIL" }
+        $result = @{
+            agent = "copilot-cli"; agent_version = "1.0.129"; scenario = "emitter-off"
+            verdict = $verdict
+            reason = if ($hasCapture) { "OTLP signal arrived despite emitter off" } else { "agent succeeded with no OTLP capture and no negative signal" }
+            capture = "runs/copilot-cli/emitter-off/copilot.json"
+        }
+        $resultJson = $result | ConvertTo-Json
+        [System.IO.File]::WriteAllText((Join-Path $runDir "result.json"), $resultJson, (New-Object System.Text.UTF8Encoding $false))
+        Write-Host "Emitter-off verdict: $verdict"
+        return
+    }
 
     Start-Sleep -Seconds 2
     if (-not (Test-Path $otlpPath) -or (Get-Item $otlpPath).Length -le 0) {

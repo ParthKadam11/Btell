@@ -1,0 +1,16 @@
+﻿{
+    "mcpServers":  {
+                       "mock":  {
+                                    "args":  [
+                                                 "-mode",
+                                                 "deny",
+                                                 "-reason",
+                                                 "policy",
+                                                 "-name",
+                                                 "shell"
+                                             ],
+                                    "command":  "C:\\Users\\swati\\AppData\\Local\\Temp\\caddy\\telemetry-matrix-stub-mcp.exe",
+                                    "type":  "stdio"
+                                }
+                   }
+}

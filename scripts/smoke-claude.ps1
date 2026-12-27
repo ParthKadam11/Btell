@@ -1,3 +1,5 @@
+param([switch]$EmitterOff)
+
 $ErrorActionPreference = "Stop"
 
 Set-Location $PSScriptRoot\..
@@ -8,14 +10,31 @@ Write-Host "Building runner and MCP server..."
 go build -o $runner ./cmd/runner
 go build -o $stubMcp ./cmd/stub-mcp
 
-$runDir = Join-Path (Resolve-Path .) "runs\claude-code\smoke"
+if ($EmitterOff) {
+    $runDir = Join-Path (Resolve-Path .) "runs\claude-code\emitter-off"
+} else {
+    $runDir = Join-Path (Resolve-Path .) "runs\claude-code\smoke"
+}
 New-Item -ItemType Directory -Force $runDir | Out-Null
+$stubDir = Join-Path (Resolve-Path .) "runs\claude-code\smoke"
+if ($EmitterOff) {
+    $offOtlp = Join-Path $runDir "otlp.json"
+    if (Test-Path $offOtlp) { Remove-Item $offOtlp -Force }
+}
+
+$collectorConfig = Join-Path (Resolve-Path .) "otelcol.yml"
+if ($EmitterOff) {
+    $collectorText = Get-Content $collectorConfig -Raw
+    $collectorText = $collectorText.Replace("./runs/claude-code/smoke/otlp.json", "./runs/claude-code/emitter-off/otlp.json")
+    $collectorConfig = Join-Path $runDir "otelcol.yml"
+    [System.IO.File]::WriteAllText($collectorConfig, $collectorText, (New-Object System.Text.UTF8Encoding $false))
+}
 
 $otelcol = "C:\Users\swati\AppData\Local\Temp\caddy\opencode\otelcol\otelcol.exe"
 if (-not (Test-Path $otelcol)) {
     throw "otelcol.exe not found at $otelcol"
 }
-$otelcolProcess = Start-Process -FilePath $otelcol -ArgumentList @("--config", (Join-Path (Resolve-Path .) "otelcol.yml")) -PassThru -WindowStyle Hidden
+$otelcolProcess = Start-Process -FilePath $otelcol -ArgumentList @("--config", $collectorConfig) -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 1
 
 Write-Host "Starting stub servers..."
@@ -25,23 +44,29 @@ try {
     $deadline = (Get-Date).AddSeconds(15)
     do {
         Start-Sleep -Milliseconds 200
-        $ready = Test-Path (Join-Path $runDir "stub.json")
+        $ready = Test-Path (Join-Path $stubDir "stub.json")
     } while (-not $ready -and (Get-Date) -lt $deadline)
 
     if (-not $ready) {
         throw "Stub servers did not become ready"
     }
 
-    $stub = Get-Content (Join-Path $runDir "stub.json") -Raw | ConvertFrom-Json
+    $stub = Get-Content (Join-Path $stubDir "stub.json") -Raw | ConvertFrom-Json
 
     $env:ANTHROPIC_BASE_URL = $stub.model_url
     $env:ANTHROPIC_AUTH_TOKEN = "dummy"
     $env:ANTHROPIC_API_KEY = ""
     $env:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = "1"
     $env:CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS = "1"
-    $env:CLAUDE_CODE_ENABLE_TELEMETRY = "1"
-    $env:CLAUDE_CODE_ENHANCED_TELEMETRY_BETA = "1"
-    $env:OTEL_TRACES_EXPORTER = "otlp"
+    if ($EmitterOff) {
+        $env:CLAUDE_CODE_ENABLE_TELEMETRY = "0"
+        $env:CLAUDE_CODE_ENHANCED_TELEMETRY_BETA = "0"
+        $env:OTEL_TRACES_EXPORTER = "none"
+    } else {
+        $env:CLAUDE_CODE_ENABLE_TELEMETRY = "1"
+        $env:CLAUDE_CODE_ENHANCED_TELEMETRY_BETA = "1"
+        $env:OTEL_TRACES_EXPORTER = "otlp"
+    }
     $env:OTEL_METRICS_EXPORTER = "none"
     $env:OTEL_LOGS_EXPORTER = "none"
     $env:OTEL_EXPORTER_OTLP_ENDPOINT = "http://127.0.0.1:4318"
@@ -63,6 +88,23 @@ try {
     }
 
     Get-Content (Join-Path $runDir "claude.json") -Raw | ConvertFrom-Json | Format-List
+
+    if ($EmitterOff) {
+        Start-Sleep -Seconds 2
+        $smokeOtlp = Join-Path $runDir "otlp.json"
+        $hasCapture = (Test-Path $smokeOtlp) -and ((Get-Item $smokeOtlp).Length -gt 0)
+        $verdict = if ($hasCapture) { "PASS" } else { "FAIL" }
+        $result = @{
+            agent = "claude-code"; agent_version = "2.1.178"; scenario = "emitter-off"
+            verdict = $verdict
+            reason = if ($hasCapture) { "OTLP signal arrived despite emitter off" } else { "agent succeeded with no OTLP capture and no negative signal" }
+            capture = "runs/claude-code/emitter-off/claude.json"
+        }
+        $resultJson = $result | ConvertTo-Json
+        [System.IO.File]::WriteAllText((Join-Path $runDir "result.json"), $resultJson, (New-Object System.Text.UTF8Encoding $false))
+        Write-Host "Emitter-off verdict: $verdict"
+        return
+    }
 
     Start-Sleep -Seconds 2
     $otlpPath = Join-Path $runDir "otlp.json"

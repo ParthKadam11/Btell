@@ -1,0 +1,91 @@
+{
+  "agent": "gemini-cli",
+  "agent_version": "0.74.1",
+  "scenario": "sub-agent",
+  "platform": "win32",
+  "captured_at": "2026-12-27T19:45:39Z",
+  "exit_code": 0,
+  "timed_out": false,
+  "requests": [
+    {
+      "index": 1,
+      "role": "parent",
+      "path": "/v1beta/models/gemini-3.1-pro-preview-customtools:streamGenerateContent",
+      "status": 200,
+      "response": {
+        "tool": "invoke_agent",
+        "namespace": "",
+        "args": {
+          "agent_name": "generalist",
+          "prompt": "BTELL_CHILD_TASK reply with the child completion marker."
+        }
+      },
+      "tool_results": [],
+      "usage": {
+        "input": 1,
+        "output": 1,
+        "cache_read": 0
+      },
+      "available_tools": [
+        "update_topic",
+        "list_directory",
+        "read_file",
+        "grep_search",
+        "glob",
+        "replace",
+        "write_file",
+        "web_fetch",
+        "run_shell_command",
+        "list_background_processes",
+        "read_background_output",
+        "google_web_search",
+        "enter_plan_mode",
+        "invoke_agent",
+        "activate_skill"
+      ]
+    },
+    {
+      "index": 2,
+      "role": "child",
+      "path": "/v1beta/models/gemini-3.1-pro-preview-customtools:streamGenerateContent",
+      "status": 200,
+      "response": {
+        "tool": "complete_task",
+        "namespace": "",
+        "args": {
+          "result": {
+            "response": "BTELL_CHILD_DONE"
+          }
+        }
+      },
+      "tool_results": [],
+      "usage": {
+        "input": 1,
+        "output": 1,
+        "cache_read": 0
+      }
+    },
+    {
+      "index": 3,
+      "role": "parent",
+      "path": "/v1beta/models/gemini-3.1-pro-preview-customtools:streamGenerateContent",
+      "status": 200,
+      "response": {
+        "text": "done"
+      },
+      "tool_results": [
+        "{\"id\": \"invoke_agent_1798400733499_0\", \"name\": \"invoke_agent\", \"response\": {\"output\": \"Subagent 'generalist' finished.\\nTermination Reason: GOAL\\nResult:\\n{\\n  \\\"response\\\": \\\"BTELL_CHILD_DONE\\\"\\n}\"}}"
+      ],
+      "usage": {
+        "input": 1,
+        "output": 1,
+        "cache_read": 0
+      }
+    }
+  ],
+  "endpoint": {
+    "command": "",
+    "files": {},
+    "mcp_calls": []
+  }
+}

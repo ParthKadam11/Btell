@@ -62,12 +62,21 @@ func writeMatrix() error {
 
 	rows := make([]matrixRow, 0, len(loadedChecks)*matrixAgentCount)
 	for _, check := range loadedChecks {
-		rows = append(rows,
+		generated := []matrixRow{
 			claudeRow(check.ID),
 			codexRow(check.ID, codex, codexFound),
 			geminiRow(check.ID, gemini, geminiFound),
 			copilotRow(check.ID, copilot, copilotFound),
-		)
+		}
+		for index, row := range generated {
+			if dedicated, ok := dedicatedRow(row.Agent, row.Check); ok {
+				generated[index] = dedicated
+			}
+			if generated[index].Reproduce == "" && generated[index].Capture != "" {
+				generated[index].Reproduce = smokeReproduce(row.Agent)
+			}
+		}
+		rows = append(rows, generated...)
 	}
 
 	err = os.MkdirAll("site", matrixDirMode)
@@ -90,7 +99,23 @@ func writeMatrix() error {
 	return nil
 }
 
+func emitterOffRow(checkID string, agent string, version string, resultPath string, reproduce string) (matrixRow, bool) {
+	emptyRow := matrixRow{Agent: "", AgentVersion: "", Check: "", Verdict: "", Capture: "", Reason: "", Reproduce: ""}
+	if checkID != matrix.CheckEmitterOffEmpty {
+		return emptyRow, false
+	}
+	result, found := loadAgentResult(resultPath)
+	if !found {
+		return emptyRow, false
+	}
+	row := matrixRow{Agent: agent, AgentVersion: version, Check: checkID, Verdict: result.Verdict, Capture: result.Capture, Reason: result.Reason, Reproduce: reproduce}
+	return row, true
+}
+
 func claudeRow(checkID string) matrixRow {
+	if row, ok := emitterOffRow(checkID, claudeAgentName, claudeVersion, "runs/claude-code/emitter-off/result.json", "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/smoke-claude.ps1 -EmitterOff"); ok {
+		return row
+	}
 	data, err := os.ReadFile(claudeCapturePath)
 	if err != nil {
 		return matrixRow{Agent: claudeAgentName, AgentVersion: "", Check: checkID, Verdict: matrix.VerdictCaptureFailed, Capture: "", Reason: claudeCaptureMissing, Reproduce: ""}
@@ -214,6 +239,9 @@ func decodeUTF16(data []byte, littleEndian bool) string {
 const codexCapturePath = "runs/codex-cli/smoke/otlp.json"
 
 func codexRow(checkID string, fallback agentResult, fallbackFound bool) matrixRow {
+	if row, ok := emitterOffRow(checkID, "codex-cli", "0.167.1", "runs/codex-cli/emitter-off/result.json", "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/smoke-codex.ps1 -EmitterOff"); ok {
+		return row
+	}
 	data, err := os.ReadFile(codexCapturePath)
 	if err != nil {
 		return otherRow(checkID, "codex-cli", fallback, fallbackFound)
@@ -290,6 +318,9 @@ func splitLines(text string) []string {
 const geminiCapturePath = "runs/gemini-cli/smoke/otlp.json"
 
 func geminiRow(checkID string, fallback agentResult, fallbackFound bool) matrixRow {
+	if row, ok := emitterOffRow(checkID, "gemini-cli", "0.74.1", "runs/gemini-cli/emitter-off/result.json", "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/smoke-gemini.ps1 -EmitterOff"); ok {
+		return row
+	}
 	data, err := os.ReadFile(geminiCapturePath)
 	if err != nil {
 		return otherRow(checkID, "gemini-cli", fallback, fallbackFound)
@@ -318,6 +349,9 @@ func geminiRow(checkID string, fallback agentResult, fallbackFound bool) matrixR
 const copilotCapturePath = "runs/copilot-cli/smoke/otlp.json"
 
 func copilotRow(checkID string, fallback agentResult, fallbackFound bool) matrixRow {
+	if row, ok := emitterOffRow(checkID, "copilot-cli", "1.0.129", "runs/copilot-cli/emitter-off/result.json", "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/smoke-copilot.ps1 -EmitterOff"); ok {
+		return row
+	}
 	data, err := os.ReadFile(copilotCapturePath)
 	if err != nil {
 		return otherRow(checkID, "copilot-cli", fallback, fallbackFound)

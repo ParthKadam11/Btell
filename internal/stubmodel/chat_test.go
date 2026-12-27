@@ -19,8 +19,8 @@ func TestChatCompletionsToolCall(t *testing.T) {
 		ID:   "copilot",
 		Goal: "test Copilot OpenAI chat dialect",
 		ModelScript: []scenario.ModelStep{
-			{ToolCall: &scenario.ToolCall{Name: testToolShellName, Args: map[string]any{testCommandKey: testCommandValue}}, Text: nil},
-			{ToolCall: nil, Text: new("done")},
+			{ToolCall: &scenario.ToolCall{Name: testToolShellName, Args: map[string]any{testCommandKey: testCommandValue}}, Text: nil, Error: nil},
+			{ToolCall: nil, Text: new("done"), Error: nil},
 		},
 		Tools:          map[string]scenario.Tool{},
 		TimeoutSeconds: 60,

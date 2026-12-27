@@ -1,0 +1,52 @@
+{
+  "agent": "copilot-cli",
+  "agent_version": "1.0.129",
+  "scenario": "cache-token-usage",
+  "platform": "win32",
+  "captured_at": "2026-12-27T19:38:02Z",
+  "exit_code": 0,
+  "timed_out": false,
+  "requests": [
+    {
+      "index": 1,
+      "role": "parent",
+      "path": "/v1/chat/completions",
+      "status": 200,
+      "response": {
+        "text": "done"
+      },
+      "tool_results": [],
+      "usage": {
+        "input": 10,
+        "output": 1,
+        "cache_read": 6
+      },
+      "available_tools": [
+        "powershell",
+        "read_powershell",
+        "stop_powershell",
+        "list_powershell",
+        "view",
+        "create",
+        "edit",
+        "fetch_copilot_cli_documentation",
+        "skill",
+        "run_dynamic_workflow",
+        "dynamic_workflows_manage",
+        "sql",
+        "session_store_sql",
+        "read_agent",
+        "list_agents",
+        "write_agent",
+        "grep",
+        "glob",
+        "task"
+      ]
+    }
+  ],
+  "endpoint": {
+    "command": "",
+    "files": {},
+    "mcp_calls": []
+  }
+}

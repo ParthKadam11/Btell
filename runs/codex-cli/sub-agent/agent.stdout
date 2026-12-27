@@ -1,0 +1,9 @@
+{"type":"thread.started","thread_id":"01a2b901-d746-7660-a4ed-4f05cb256ab2"}
+{"type":"item.completed","item":{"id":"item_0","type":"error","message":"Model metadata for `stub` not found. Defaulting to fallback metadata; this can degrade performance and cause issues."}}
+{"type":"turn.started"}
+{"type":"item.started","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"01a2b901-d746-7660-a4ed-4f05cb256ab2","receiver_thread_ids":[],"prompt":"BTELL_CHILD_TASK reply with the child completion marker.","agents_states":{},"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"01a2b901-d746-7660-a4ed-4f05cb256ab2","receiver_thread_ids":["01a2b901-d877-7c30-aafc-94fb61dcf1a8"],"prompt":"BTELL_CHILD_TASK reply with the child completion marker.","agents_states":{"01a2b901-d877-7c30-aafc-94fb61dcf1a8":{"status":"running","message":null}},"status":"completed"}}
+{"type":"item.started","item":{"id":"item_2","type":"collab_tool_call","tool":"wait","sender_thread_id":"01a2b901-d746-7660-a4ed-4f05cb256ab2","receiver_thread_ids":["01a2b901-d877-7c30-aafc-94fb61dcf1a8"],"prompt":null,"agents_states":{},"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_2","type":"collab_tool_call","tool":"wait","sender_thread_id":"01a2b901-d746-7660-a4ed-4f05cb256ab2","receiver_thread_ids":["01a2b901-d877-7c30-aafc-94fb61dcf1a8"],"prompt":null,"agents_states":{"01a2b901-d877-7c30-aafc-94fb61dcf1a8":{"status":"completed","message":"BTELL_CHILD_DONE"}},"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_3","type":"agent_message","text":"done"}}
+{"type":"turn.completed","usage":{"input_tokens":3,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":3,"reasoning_output_tokens":0}}

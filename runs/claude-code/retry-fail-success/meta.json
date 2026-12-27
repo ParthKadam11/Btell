@@ -1,0 +1,44 @@
+{
+  "agent": "claude-code",
+  "agent_version": "2.1.178",
+  "scenario": "retry-fail-success",
+  "platform": "win32",
+  "captured_at": "2026-12-27T19:37:14Z",
+  "exit_code": 0,
+  "timed_out": false,
+  "requests": [
+    {
+      "index": 1,
+      "role": "parent",
+      "path": "/v1/messages",
+      "status": 500,
+      "response": {
+        "error": "BTELL transient upstream failure"
+      },
+      "tool_results": [],
+      "available_tools": [
+        "Bash"
+      ]
+    },
+    {
+      "index": 2,
+      "role": "parent",
+      "path": "/v1/messages",
+      "status": 200,
+      "response": {
+        "text": "done"
+      },
+      "tool_results": [],
+      "usage": {
+        "input": 1,
+        "output": 1,
+        "cache_read": 0
+      }
+    }
+  ],
+  "endpoint": {
+    "command": "",
+    "files": {},
+    "mcp_calls": []
+  }
+}

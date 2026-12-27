@@ -17,7 +17,7 @@ func TestCombinedHandlerRoutesDialects(t *testing.T) {
 		ID:   "combined",
 		Goal: "route Anthropic and Responses",
 		ModelScript: []scenario.ModelStep{
-			{ToolCall: nil, Text: new("done")},
+			{ToolCall: nil, Text: new("done"), Error: nil},
 		},
 		Tools:          map[string]scenario.Tool{},
 		TimeoutSeconds: 60,

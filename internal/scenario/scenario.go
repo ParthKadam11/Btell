@@ -33,6 +33,7 @@ type Scenario struct {
 type ModelStep struct {
 	ToolCall *ToolCall `yaml:"tool_call,omitempty"`
 	Text     *string   `yaml:"text,omitempty"`
+	Error    *string   `yaml:"error,omitempty"`
 }
 
 // ToolCall is a scripted tool invocation.
@@ -105,7 +106,17 @@ func Load(root string, name string) (loaded Scenario, err error) {
 	}
 
 	for index, step := range scenario.ModelScript {
-		if (step.ToolCall == nil) == (step.Text == nil) {
+		setCount := 0
+		if step.ToolCall != nil {
+			setCount++
+		}
+		if step.Text != nil {
+			setCount++
+		}
+		if step.Error != nil {
+			setCount++
+		}
+		if setCount != 1 {
 			return Scenario{}, fmt.Errorf("%w: %q model_script[%d]", errStepShapeInvalid, name, index)
 		}
 

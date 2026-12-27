@@ -42,6 +42,13 @@ func run() error {
 	if len(os.Args) == 2 && os.Args[1] == "matrix" {
 		return writeMatrix()
 	}
+	if len(os.Args) == 3 && os.Args[1] == "matrix" && os.Args[2] == "--require-complete" {
+		err := writeMatrix()
+		if err != nil {
+			return err
+		}
+		return requireCompleteMatrix()
+	}
 	return errUsage
 }
 

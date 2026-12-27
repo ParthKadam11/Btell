@@ -1,0 +1,92 @@
+{
+  "agent": "copilot-cli",
+  "agent_version": "1.0.129",
+  "scenario": "sub-agent",
+  "platform": "win32",
+  "captured_at": "2026-12-27T19:37:25Z",
+  "exit_code": 0,
+  "timed_out": false,
+  "requests": [
+    {
+      "index": 1,
+      "role": "parent",
+      "path": "/v1/chat/completions",
+      "status": 200,
+      "response": {
+        "tool": "task",
+        "namespace": "",
+        "args": {
+          "name": "btell-child",
+          "description": "Run child telemetry test",
+          "prompt": "BTELL_CHILD_TASK reply with the child completion marker.",
+          "agent_type": "general-purpose",
+          "mode": "sync"
+        }
+      },
+      "tool_results": [],
+      "usage": {
+        "input": 1,
+        "output": 1,
+        "cache_read": 0
+      },
+      "available_tools": [
+        "powershell",
+        "read_powershell",
+        "stop_powershell",
+        "list_powershell",
+        "view",
+        "create",
+        "edit",
+        "fetch_copilot_cli_documentation",
+        "skill",
+        "run_dynamic_workflow",
+        "dynamic_workflows_manage",
+        "sql",
+        "session_store_sql",
+        "read_agent",
+        "list_agents",
+        "write_agent",
+        "grep",
+        "glob",
+        "task"
+      ]
+    },
+    {
+      "index": 2,
+      "role": "child",
+      "path": "/v1/chat/completions",
+      "status": 200,
+      "response": {
+        "text": "BTELL_CHILD_DONE"
+      },
+      "tool_results": [],
+      "usage": {
+        "input": 1,
+        "output": 1,
+        "cache_read": 0
+      }
+    },
+    {
+      "index": 3,
+      "role": "parent",
+      "path": "/v1/chat/completions",
+      "status": 200,
+      "response": {
+        "text": "done"
+      },
+      "tool_results": [
+        "BTELL_CHILD_DONE"
+      ],
+      "usage": {
+        "input": 1,
+        "output": 1,
+        "cache_read": 0
+      }
+    }
+  ],
+  "endpoint": {
+    "command": "",
+    "files": {},
+    "mcp_calls": []
+  }
+}

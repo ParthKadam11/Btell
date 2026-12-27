@@ -1,0 +1,107 @@
+{
+  "agent": "codex-cli",
+  "agent_version": "0.167.1",
+  "scenario": "sub-agent",
+  "platform": "win32",
+  "captured_at": "2026-12-27T19:37:21Z",
+  "exit_code": 0,
+  "timed_out": false,
+  "requests": [
+    {
+      "index": 1,
+      "role": "parent",
+      "path": "/responses",
+      "status": 200,
+      "response": {
+        "tool": "spawn_agent",
+        "namespace": "multi_agent_v1",
+        "args": {
+          "message": "BTELL_CHILD_TASK reply with the child completion marker.",
+          "fork_context": false
+        }
+      },
+      "tool_results": [],
+      "usage": {
+        "input": 1,
+        "output": 1,
+        "cache_read": 0
+      },
+      "available_tools": [
+        "exec_command",
+        "write_stdin",
+        "request_user_input",
+        "view_image",
+        "multi_agent_v1.close_agent",
+        "multi_agent_v1.resume_agent",
+        "multi_agent_v1.send_input",
+        "multi_agent_v1.spawn_agent",
+        "multi_agent_v1.wait_agent",
+        "get_goal",
+        "create_goal",
+        "update_goal"
+      ]
+    },
+    {
+      "index": 2,
+      "role": "child",
+      "path": "/responses",
+      "status": 200,
+      "response": {
+        "text": "BTELL_CHILD_DONE"
+      },
+      "tool_results": [],
+      "usage": {
+        "input": 1,
+        "output": 1,
+        "cache_read": 0
+      }
+    },
+    {
+      "index": 3,
+      "role": "parent",
+      "path": "/responses",
+      "status": 200,
+      "response": {
+        "tool": "wait_agent",
+        "namespace": "multi_agent_v1",
+        "args": {
+          "targets": [
+            "01a2b901-d877-7c30-aafc-94fb61dcf1a8"
+          ],
+          "timeout_ms": 10000
+        }
+      },
+      "tool_results": [
+        "{\"agent_id\":\"01a2b901-d877-7c30-aafc-94fb61dcf1a8\",\"nickname\":\"Sagan\"}"
+      ],
+      "usage": {
+        "input": 1,
+        "output": 1,
+        "cache_read": 0
+      }
+    },
+    {
+      "index": 4,
+      "role": "parent",
+      "path": "/responses",
+      "status": 200,
+      "response": {
+        "text": "done"
+      },
+      "tool_results": [
+        "{\"agent_id\":\"01a2b901-d877-7c30-aafc-94fb61dcf1a8\",\"nickname\":\"Sagan\"}",
+        "{\"status\":{\"01a2b901-d877-7c30-aafc-94fb61dcf1a8\":{\"completed\":\"BTELL_CHILD_DONE\"}},\"timed_out\":false}"
+      ],
+      "usage": {
+        "input": 1,
+        "output": 1,
+        "cache_read": 0
+      }
+    }
+  ],
+  "endpoint": {
+    "command": "",
+    "files": {},
+    "mcp_calls": []
+  }
+}

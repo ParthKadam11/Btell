@@ -24,22 +24,37 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+      - name: Generate matrix
+        uses: actions/setup-go@v6
         with:
           go-version: "1.26.12"
           cache: true
-      - name: Generate matrix
-        run: go run ./cmd/runner matrix
-      - name: Stage site and raw captures
+      - name: Generate matrix data
+        run: go run ./cmd/runner matrix --require-complete
+      - name: Copy matrix data
+        run: cp site/results.json web/public/results.json
+      - name: Install web dependencies
+        run: npm ci
+        working-directory: web
+      - name: Build React site
+        run: npm run build
+        working-directory: web
+      - name: Stage raw captures
         run: |
-          mkdir -p _site/site _site/runs
-          cp -r site/. _site/site/
-          cp -r runs/claude-code _site/runs/
-          cp -r runs/codex-cli _site/runs/ || true
+          mkdir -p web/dist/runs
+          cp -r runs/claude-code web/dist/runs/
+          cp -r runs/codex-cli web/dist/runs/ || true
+          cp -r runs/gemini-cli web/dist/runs/ || true
+          cp -r runs/copilot-cli web/dist/runs/ || true
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
         with:
-          path: _site
+          path: web/dist
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

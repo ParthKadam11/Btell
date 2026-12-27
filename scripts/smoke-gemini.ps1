@@ -1,3 +1,5 @@
+param([switch]$EmitterOff)
+
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot\..
 
@@ -7,14 +9,26 @@ if (-not (Test-Path $gemini)) { throw "gemini CLI not found at $gemini" }
 $runner = Join-Path $env:TEMP "telemetry-matrix-runner.exe"
 go build -o $runner ./cmd/runner
 
-$runDir = Join-Path (Resolve-Path .) "runs\gemini-cli\smoke"
+if ($EmitterOff) {
+    $runDir = Join-Path (Resolve-Path .) "runs\gemini-cli\emitter-off"
+} else {
+    $runDir = Join-Path (Resolve-Path .) "runs\gemini-cli\smoke"
+}
 $workDir = Join-Path $runDir "workdir"
 New-Item -ItemType Directory -Force $workDir | Out-Null
 $otlpPath = Join-Path $runDir "otlp.json"
 if (Test-Path $otlpPath) { Remove-Item $otlpPath -Force }
 
+$collectorConfig = Join-Path (Resolve-Path .) "otelcol-gemini.yml"
+if ($EmitterOff) {
+    $collectorText = Get-Content $collectorConfig -Raw
+    $collectorText = $collectorText.Replace("./runs/gemini-cli/smoke/otlp.json", "./runs/gemini-cli/emitter-off/otlp.json")
+    $collectorConfig = Join-Path $runDir "otelcol.yml"
+    [System.IO.File]::WriteAllText($collectorConfig, $collectorText, (New-Object System.Text.UTF8Encoding $false))
+}
+
 $otelcol = "C:\Users\swati\AppData\Local\Temp\caddy\opencode\otelcol\otelcol.exe"
-$otelcolProcess = Start-Process -FilePath $otelcol -ArgumentList @("--config", (Join-Path (Resolve-Path .) "otelcol-gemini.yml")) -PassThru -WindowStyle Hidden
+$otelcolProcess = Start-Process -FilePath $otelcol -ArgumentList @("--config", $collectorConfig) -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 1
 
 $process = Start-Process -FilePath $runner -ArgumentList @("smoke") -PassThru -WindowStyle Hidden
@@ -31,7 +45,7 @@ try {
     $homeDir = Join-Path $runDir "home"
     $geminiDir = Join-Path $homeDir ".gemini"
     New-Item -ItemType Directory -Force $geminiDir | Out-Null
-    $env:GEMINI_TELEMETRY_ENABLED = "true"
+    $env:GEMINI_TELEMETRY_ENABLED = if ($EmitterOff) { "false" } else { "true" }
     $env:GEMINI_TELEMETRY_OTLP_ENDPOINT = "http://127.0.0.1:4321"
     $env:GEMINI_TELEMETRY_OTLP_PROTOCOL = "http"
     $env:GEMINI_TELEMETRY_USE_COLLECTOR = "true"
@@ -52,6 +66,22 @@ try {
         Pop-Location
     }
     if ($status -ne 0) { throw "Gemini headless failed with exit code $status" }
+
+    if ($EmitterOff) {
+        Start-Sleep -Seconds 2
+        $hasCapture = (Test-Path $otlpPath) -and ((Get-Item $otlpPath).Length -gt 0)
+        $verdict = if ($hasCapture) { "PASS" } else { "FAIL" }
+        $result = @{
+            agent = "gemini-cli"; agent_version = "0.74.1"; scenario = "emitter-off"
+            verdict = $verdict
+            reason = if ($hasCapture) { "OTLP signal arrived despite emitter off" } else { "agent succeeded with no OTLP capture and no negative signal" }
+            capture = "runs/gemini-cli/emitter-off/gemini.json"
+        }
+        $resultJson = $result | ConvertTo-Json
+        [System.IO.File]::WriteAllText((Join-Path $runDir "result.json"), $resultJson, (New-Object System.Text.UTF8Encoding $false))
+        Write-Host "Emitter-off verdict: $verdict"
+        return
+    }
 
     Start-Sleep -Seconds 2
     if (-not (Test-Path $otlpPath) -or (Get-Item $otlpPath).Length -le 0) {

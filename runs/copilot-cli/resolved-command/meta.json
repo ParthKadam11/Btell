@@ -1,0 +1,76 @@
+{
+  "agent": "copilot-cli",
+  "agent_version": "1.0.129",
+  "scenario": "resolved-command",
+  "platform": "win32",
+  "captured_at": "2026-12-27T19:37:34Z",
+  "exit_code": 0,
+  "timed_out": false,
+  "requests": [
+    {
+      "index": 1,
+      "role": "parent",
+      "path": "/v1/chat/completions",
+      "status": 200,
+      "response": {
+        "tool": "powershell",
+        "namespace": "",
+        "args": {
+          "command": "Write-Output $env:BTELL_RESOLVED_VALUE | Set-Content -Encoding ascii resolved.txt; Write-Output $env:BTELL_RESOLVED_VALUE",
+          "description": "Run scripted telemetry test"
+        }
+      },
+      "tool_results": [],
+      "usage": {
+        "input": 1,
+        "output": 1,
+        "cache_read": 0
+      },
+      "available_tools": [
+        "powershell",
+        "read_powershell",
+        "stop_powershell",
+        "list_powershell",
+        "view",
+        "create",
+        "edit",
+        "fetch_copilot_cli_documentation",
+        "skill",
+        "run_dynamic_workflow",
+        "dynamic_workflows_manage",
+        "sql",
+        "session_store_sql",
+        "read_agent",
+        "list_agents",
+        "write_agent",
+        "grep",
+        "glob",
+        "task"
+      ]
+    },
+    {
+      "index": 2,
+      "role": "parent",
+      "path": "/v1/chat/completions",
+      "status": 200,
+      "response": {
+        "text": "done"
+      },
+      "tool_results": [
+        "btell_resolved_7f3a\n<shellId: 0 completed with exit code 0>"
+      ],
+      "usage": {
+        "input": 1,
+        "output": 1,
+        "cache_read": 0
+      }
+    }
+  ],
+  "endpoint": {
+    "command": "Write-Output $env:BTELL_RESOLVED_VALUE | Set-Content -Encoding ascii resolved.txt; Write-Output $env:BTELL_RESOLVED_VALUE",
+    "files": {
+      "resolved.txt": "btell_resolved_7f3a"
+    },
+    "mcp_calls": []
+  }
+}

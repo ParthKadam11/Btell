@@ -19,8 +19,8 @@ func TestAnthropicServerToolCallAndText(t *testing.T) {
 		ID:   "test",
 		Goal: "test the Anthropic dialect",
 		ModelScript: []scenario.ModelStep{
-			{ToolCall: &scenario.ToolCall{Name: "mcp__mock__shell", Args: map[string]any{testCommandKey: testCommandValue}}, Text: nil},
-			{ToolCall: nil, Text: new("done")},
+			{ToolCall: &scenario.ToolCall{Name: "mcp__mock__shell", Args: map[string]any{testCommandKey: testCommandValue}}, Text: nil, Error: nil},
+			{ToolCall: nil, Text: new("done"), Error: nil},
 		},
 		Tools:          map[string]scenario.Tool{},
 		TimeoutSeconds: 60,

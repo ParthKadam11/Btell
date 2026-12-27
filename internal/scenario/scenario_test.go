@@ -6,6 +6,35 @@ import (
 	"telemetrymatrix/internal/scenario"
 )
 
+func TestLoadAdditionalScenarios(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{
+		"retry-fail-success.yaml",
+		"resolved-command.yaml",
+		"sub-agent.yaml",
+		"decoy-tool.yaml",
+		"cache-token-usage.yaml",
+	} {
+		_, err := scenario.Load("../../scenarios", name)
+		if err != nil {
+			t.Errorf("Load %s: %v", name, err)
+		}
+	}
+}
+
+func TestLoadRetryScenario(t *testing.T) {
+	t.Parallel()
+
+	got, err := scenario.Load("../../scenarios", "retry-fail-success.yaml")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if len(got.ModelScript) != 2 || got.ModelScript[0].Error == nil || got.ModelScript[1].Text == nil {
+		t.Fatalf("unexpected retry script: %+v", got.ModelScript)
+	}
+}
+
 func TestLoadRejectsTraversal(t *testing.T) {
 	t.Parallel()
 

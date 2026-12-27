@@ -10,4 +10,5 @@ const (
 	CheckCostAttributeMissing        = "cost-attribute-missing"
 	CheckUsageDoubleCounted          = "token-usage-double-counted"
 	CheckCachedUsageMiscounted       = "cached-tokens-miscounted"
+	CheckEmitterOffEmpty             = "emitter-off-empty"
 )

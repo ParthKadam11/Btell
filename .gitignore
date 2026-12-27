@@ -13,3 +13,9 @@ runs/gemini-cli/smoke/home/
 runs/gemini-cli/smoke/workdir/
 runs/codex-cli/smoke/otelcol.*.log
 runs/claude-code/smoke/claude.debug.log
+runs/*/emitter-off/codex-home/
+runs/*/emitter-off/copilot-home/
+runs/*/emitter-off/home/
+runs/*/emitter-off/workdir/
+runs/*/emitter-off/otelcol.*.log
+__pycache__/

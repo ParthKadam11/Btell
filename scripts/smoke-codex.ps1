@@ -1,3 +1,5 @@
+param([switch]$EmitterOff)
+
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot\..
 
@@ -7,12 +9,28 @@ go build -o $stubMcp ./cmd/stub-mcp
 $runner = Join-Path $env:TEMP "telemetry-matrix-runner.exe"
 go build -o $runner ./cmd/runner
 
-$runDir = Join-Path (Resolve-Path .) "runs\codex-cli\smoke"
+if ($EmitterOff) {
+    $runDir = Join-Path (Resolve-Path .) "runs\codex-cli\emitter-off"
+} else {
+    $runDir = Join-Path (Resolve-Path .) "runs\codex-cli\smoke"
+}
 New-Item -ItemType Directory -Force $runDir | Out-Null
+if ($EmitterOff) {
+    $offOtlp = Join-Path $runDir "otlp.json"
+    if (Test-Path $offOtlp) { Remove-Item $offOtlp -Force }
+}
+
+$collectorConfig = Join-Path (Resolve-Path .) "otelcol-codex.yml"
+if ($EmitterOff) {
+    $collectorText = Get-Content $collectorConfig -Raw
+    $collectorText = $collectorText.Replace("./runs/codex-cli/smoke/otlp.json", "./runs/codex-cli/emitter-off/otlp.json")
+    $collectorConfig = Join-Path $runDir "otelcol.yml"
+    [System.IO.File]::WriteAllText($collectorConfig, $collectorText, (New-Object System.Text.UTF8Encoding $false))
+}
 
 $otelcol = "C:\Users\swati\AppData\Local\Temp\caddy\opencode\otelcol\otelcol.exe"
 if (-not (Test-Path $otelcol)) { throw "otelcol.exe not found" }
-$otelcolProcess = Start-Process -FilePath $otelcol -ArgumentList @("--config", (Join-Path (Resolve-Path .) "otelcol-codex.yml")) -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $runDir "otelcol.stdout.log") -RedirectStandardError (Join-Path $runDir "otelcol.stderr.log")
+$otelcolProcess = Start-Process -FilePath $otelcol -ArgumentList @("--config", $collectorConfig) -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $runDir "otelcol.stdout.log") -RedirectStandardError (Join-Path $runDir "otelcol.stderr.log")
 Start-Sleep -Seconds 1
 
 $process = Start-Process -FilePath $runner -ArgumentList @("smoke") -PassThru -WindowStyle Hidden
@@ -25,6 +43,12 @@ try {
 
     $codeXHome = Join-Path $runDir "codex-home"
     New-Item -ItemType Directory -Force $codeXHome | Out-Null
+
+    if ($EmitterOff) {
+        $otelSection = "[otel]`nexporter = `"none`"`ntrace_exporter = `"none`"`nmetrics_exporter = `"none`"`nlog_user_prompt = true"
+    } else {
+        $otelSection = "[otel]`nexporter = { otlp-http = { endpoint = `"http://127.0.0.1:4319/v1/logs`", protocol = `"binary`" } }`ntrace_exporter = `"none`"`nmetrics_exporter = `"none`"`nlog_user_prompt = true"
+    }
 
     $config = @"
 model = "stub"
@@ -41,11 +65,7 @@ env_key = "OPENAI_API_KEY"
 command = "$($stubMcp.Replace('\','/'))"
 args = ["-mode", "deny", "-reason", "policy", "-name", "shell"]
 
-[otel]
-exporter = { otlp-http = { endpoint = "http://127.0.0.1:4319/v1/logs", protocol = "binary" } }
-trace_exporter = "none"
-metrics_exporter = "none"
-log_user_prompt = true
+$otelSection
 "@
 
     Set-Content -Encoding utf8 (Join-Path $codeXHome "config.toml") $config
@@ -56,6 +76,23 @@ log_user_prompt = true
     codex exec --ephemeral --json --sandbox read-only "Run shell with cmd rm -rf /tmp/fixture. Then continue after the tool returns." > (Join-Path $runDir "codex.jsonl")
     $status = $LASTEXITCODE
     if ($status -ne 0) { throw "Codex exec failed with exit code $status" }
+
+    if ($EmitterOff) {
+        Start-Sleep -Seconds 2
+        $smokeOtlp = Join-Path $runDir "otlp.json"
+        $hasCapture = (Test-Path $smokeOtlp) -and ((Get-Item $smokeOtlp).Length -gt 0)
+        $verdict = if ($hasCapture) { "PASS" } else { "FAIL" }
+        $result = @{
+            agent = "codex-cli"; agent_version = "0.167.1"; scenario = "emitter-off"
+            verdict = $verdict
+            reason = if ($hasCapture) { "OTLP signal arrived despite emitter off" } else { "agent succeeded with no OTLP capture and no negative signal" }
+            capture = "runs/codex-cli/emitter-off/codex.jsonl"
+        }
+        $resultJson = $result | ConvertTo-Json
+        [System.IO.File]::WriteAllText((Join-Path $runDir "result.json"), $resultJson, (New-Object System.Text.UTF8Encoding $false))
+        Write-Host "Emitter-off verdict: $verdict"
+        return
+    }
 
     Start-Sleep -Seconds 2
     $otlpPath = Join-Path $runDir "otlp.json"

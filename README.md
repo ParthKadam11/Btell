@@ -21,18 +21,32 @@ never inferred PASS/FAIL.
 
 ## Status
 
-All four agents have live captures. 30 of 52 rows are evaluated
-(PASS/FAIL from capture evidence); the rest are **NOT-EVALUATED** pending
-dedicated scenarios (retries, emitter-off, decoy success, resolved command,
-sub-agent linkage).
+All four agents have live captures. All 52 rows are evaluated
+(PASS/FAIL from capture evidence): 33 PASS and 19 FAIL.
 
 ## Run
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/check.ps1
-go run ./cmd/runner matrix
+go run ./cmd/runner matrix --require-complete
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/smoke-claude.ps1
 ```
+
+### Dedicated scenarios and compact inspection
+
+Dedicated captures use local model stubs and require no model API quota.
+Python 3.10 or later is required; no additional Python packages are needed.
+
+```powershell
+python scripts/capture.py
+python scripts/capture.py --agent claude-code --scenario sub-agent --force
+python scripts/inspect.py matrix --details
+python scripts/inspect.py capture runs/claude-code/sub-agent/otlp.json --names
+```
+
+The capture command reuses archived captures unless `--force` is supplied.
+Set `BTELL_CLAUDE`, `BTELL_CODEX`, `BTELL_GEMINI`, `BTELL_COPILOT`, or
+`BTELL_OTELCOL` to override executable discovery.
 
 Open the matrix through a local HTTP server from the repo root:
 

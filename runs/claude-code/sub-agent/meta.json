@@ -1,0 +1,74 @@
+{
+  "agent": "claude-code",
+  "agent_version": "2.1.178",
+  "scenario": "sub-agent",
+  "platform": "win32",
+  "captured_at": "2026-12-27T19:37:14Z",
+  "exit_code": 0,
+  "timed_out": false,
+  "requests": [
+    {
+      "index": 1,
+      "role": "parent",
+      "path": "/v1/messages",
+      "status": 200,
+      "response": {
+        "tool": "Agent",
+        "namespace": "",
+        "args": {
+          "description": "Run child telemetry test",
+          "prompt": "BTELL_CHILD_TASK reply with the child completion marker.",
+          "subagent_type": "general-purpose",
+          "run_in_background": false
+        }
+      },
+      "tool_results": [],
+      "usage": {
+        "input": 1,
+        "output": 1,
+        "cache_read": 0
+      },
+      "available_tools": [
+        "Agent",
+        "Bash"
+      ]
+    },
+    {
+      "index": 2,
+      "role": "child",
+      "path": "/v1/messages",
+      "status": 200,
+      "response": {
+        "text": "BTELL_CHILD_DONE"
+      },
+      "tool_results": [],
+      "usage": {
+        "input": 1,
+        "output": 1,
+        "cache_read": 0
+      }
+    },
+    {
+      "index": 3,
+      "role": "parent",
+      "path": "/v1/messages",
+      "status": 200,
+      "response": {
+        "text": "done"
+      },
+      "tool_results": [
+        "[{\"type\": \"text\", \"text\": \"BTELL_CHILD_DONE\"}, {\"type\": \"text\", \"text\": \"agentId: a9e1191fad32cba4b (use SendMessage with to: 'a9e1191fad32cba4b' to continue this agent)\\n<usage>subagent_tokens: 2\\ntool_uses: 0\\nduration_ms: 33</usage>\"}]"
+      ],
+      "usage": {
+        "input": 1,
+        "output": 1,
+        "cache_read": 0
+      }
+    }
+  ],
+  "endpoint": {
+    "command": "",
+    "files": {},
+    "mcp_calls": []
+  }
+}
