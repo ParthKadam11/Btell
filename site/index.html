@@ -4,33 +4,85 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Agent Telemetry Gap Matrix</title>
+  <meta name="description" content="Version-pinned evidence for coding-agent OpenTelemetry telemetry gaps.">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <main>
-    <header>
-      <p class="eyebrow">OpenTelemetry agent evidence</p>
-      <h1>Agent telemetry gap matrix</h1>
-      <p class="lede">Version-pinned coding-agent behavior, linked to raw captures.</p>
+  <a class="skip-link" href="#main-content">Skip to matrix</a>
+  <main id="main-content">
+    <header class="hero">
+      <p class="eyebrow">Open evidence, not assumptions</p>
+      <h1>Did the agent’s telemetry record what actually happened?</h1>
+      <p class="lede">A version-pinned matrix of coding-agent gaps, with raw captures and reproduction commands where evidence exists.</p>
+      <div class="prior-art" aria-label="Prior research acknowledged">
+        <strong>Prior work acknowledged</strong>
+        <span>Kovrr compared five agents in August 2026. Origin compared network, OTel and endpoint layers for Claude Code.</span>
+      </div>
     </header>
 
-    <section class="summary" id="summary" aria-label="Verdict summary"></section>
-
-    <section class="table-shell">
-      <table>
-        <thead>
-          <tr>
-            <th>Agent</th>
-            <th>Version</th>
-            <th>Gap check</th>
-            <th>Verdict</th>
-            <th>Evidence</th>
-            <th>Reproduce</th>
-          </tr>
-        </thead>
-        <tbody id="matrix"></tbody>
-      </table>
+    <section class="coverage" aria-labelledby="coverage-heading">
+      <div>
+        <p class="section-label">Coverage</p>
+        <h2 id="coverage-heading">Evidence, not confidence scores</h2>
+      </div>
+      <div>
+        <div class="summary" id="summary" role="status" aria-live="polite"></div>
+        <p id="coverage-note" class="coverage-note"></p>
+      </div>
     </section>
+
+    <section class="legend" aria-label="Verdict definitions">
+      <details>
+        <summary>How to read this table</summary>
+        <div class="legend-grid">
+          <p><strong>PASS</strong> means the captured behavior satisfies the check.</p>
+          <p><strong>FAIL</strong> means the live capture demonstrates the gap.</p>
+          <p><strong>NOT-EVALUATED</strong> means no complete capture exists yet. It is not a quality failure or a guarantee.</p>
+        </div>
+      </details>
+    </section>
+
+    <section class="filters" aria-label="Matrix filters">
+      <label for="agent-filter">Agent</label>
+      <select id="agent-filter">
+        <option value="all">All agents</option>
+      </select>
+      <label for="verdict-filter">Verdict</label>
+      <select id="verdict-filter">
+        <option value="all">All verdicts</option>
+        <option value="PASS">PASS</option>
+        <option value="FAIL">FAIL</option>
+        <option value="NOT-EVALUATED">NOT-EVALUATED</option>
+        <option value="EMITTER-OFF">EMITTER-OFF</option>
+        <option value="capture-failed">Capture failed</option>
+      </select>
+      <button id="clear-filters" type="button">Clear filters</button>
+    </section>
+
+    <section class="table-shell" aria-labelledby="matrix-heading">
+      <h2 id="matrix-heading" class="table-heading">Gap matrix</h2>
+      <div class="table-scroll" tabindex="0" aria-label="Scrollable matrix table">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Agent</th>
+              <th scope="col">Version</th>
+              <th scope="col">Gap check</th>
+              <th scope="col">Verdict</th>
+              <th scope="col">Evidence</th>
+              <th scope="col">Reproduce</th>
+            </tr>
+          </thead>
+          <tbody id="matrix"></tbody>
+        </table>
+      </div>
+      <div id="cards" class="card-list" aria-label="Gap matrix rows"></div>
+    </section>
+
+    <footer>
+      <p>Raw captures are evidence, not product scores. Check each agent and version before citing a result.</p>
+      <a href="https://github.com/ParthKadam11/Btell">View source and captures</a>
+    </footer>
   </main>
   <script src="app.js" defer></script>
 </body>
