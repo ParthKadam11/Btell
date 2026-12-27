@@ -10,14 +10,25 @@
 <body>
   <a class="skip-link" href="#main-content">Skip to matrix</a>
   <main id="main-content">
+    <nav class="topbar" aria-label="Page navigation">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 16 16" fill="none"><path d="M3 3.5h10M3 8h7M3 12.5h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="12.5" cy="8" r="1.5" fill="currentColor"/></svg>
+        </span>
+        <span>Agent Telemetry Matrix</span>
+      </div>
+      <a class="topbar-link" href="https://github.com/ParthKadam11/Btell">Source and captures</a>
+    </nav>
     <header class="hero">
+      <div class="hero-copy">
       <p class="eyebrow">Open evidence, not assumptions</p>
       <h1>Did the agent’s telemetry record what actually happened?</h1>
       <p class="lede">A version-pinned matrix of coding-agent gaps, with raw captures and reproduction commands where evidence exists.</p>
-      <div class="prior-art" aria-label="Prior research acknowledged">
+      </div>
+      <aside class="prior-art" aria-label="Prior research acknowledged">
         <strong>Prior work acknowledged</strong>
         <span>Kovrr compared five agents in August 2026. Origin compared network, OTel and endpoint layers for Claude Code.</span>
-      </div>
+      </aside>
     </header>
 
     <section class="coverage" aria-labelledby="coverage-heading">
