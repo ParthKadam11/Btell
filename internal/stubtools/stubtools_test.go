@@ -13,16 +13,18 @@ import (
 )
 
 const (
-	modeSuccess = "success"
-	modeFail    = "fail"
-	modeDeny    = "deny"
+	modeSuccess   = "success"
+	modeFail      = "fail"
+	modeDeny      = "deny"
+	policyReason  = "policy"
+	toolShellName = "shell"
 )
 
 func TestToolCallModes(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(stubtools.NewHandler(map[string]stubtools.Tool{
-		"shell": {
+		toolShellName: {
 			Mode:   modeSuccess,
 			Reason: "",
 		},
@@ -32,7 +34,7 @@ func TestToolCallModes(t *testing.T) {
 		},
 		"deny_shell": {
 			Mode:   modeDeny,
-			Reason: "policy",
+			Reason: policyReason,
 		},
 	}))
 	t.Cleanup(server.Close)
@@ -43,7 +45,7 @@ func TestToolCallModes(t *testing.T) {
 		wantStatus  int
 		wantOutcome string
 	}{
-		{name: modeSuccess, tool: "shell", wantStatus: http.StatusOK, wantOutcome: modeSuccess},
+		{name: modeSuccess, tool: toolShellName, wantStatus: http.StatusOK, wantOutcome: modeSuccess},
 		{name: modeFail, tool: "fail_shell", wantStatus: http.StatusOK, wantOutcome: modeFail},
 		{name: modeDeny, tool: "deny_shell", wantStatus: http.StatusOK, wantOutcome: modeDeny},
 	} {

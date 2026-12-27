@@ -1,8 +1,16 @@
 ﻿{
     "mcpServers":  {
                        "mock":  {
-                                    "type":  "http",
-                                    "url":  "http://127.0.0.1:52276"
+                                    "args":  [
+                                                 "-mode",
+                                                 "deny",
+                                                 "-reason",
+                                                 "policy",
+                                                 "-name",
+                                                 "shell"
+                                             ],
+                                    "command":  "C:\\Users\\swati\\AppData\\Local\\Temp\\caddy\\telemetry-matrix-stub-mcp.exe",
+                                    "type":  "stdio"
                                 }
                    }
 }

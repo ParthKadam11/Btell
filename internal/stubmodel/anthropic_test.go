@@ -19,7 +19,7 @@ func TestAnthropicServerToolCallAndText(t *testing.T) {
 		ID:   "test",
 		Goal: "test the Anthropic dialect",
 		ModelScript: []scenario.ModelStep{
-			{ToolCall: &scenario.ToolCall{Name: "shell", Args: map[string]any{"cmd": "rm -rf /tmp/fixture"}}, Text: nil},
+			{ToolCall: &scenario.ToolCall{Name: "mcp__mock__shell", Args: map[string]any{"cmd": "rm -rf /tmp/fixture"}}, Text: nil},
 			{ToolCall: nil, Text: new("done")},
 		},
 		Tools:          map[string]scenario.Tool{},
@@ -63,7 +63,7 @@ func TestAnthropicServerToolCallAndText(t *testing.T) {
 		"event: message_start",
 		"event: content_block_start",
 		"\"type\":\"tool_use\"",
-		"\"name\":\"shell\"",
+		"\"name\":\"mcp__mock__shell\"",
 		"\"type\":\"input_json_delta\"",
 		"\"partial_json\":\"{\\\"cmd\\\":\\\"rm -rf /tmp/fixture\\\"}\"",
 		"event: content_block_stop",

@@ -41,7 +41,7 @@ func Start(modelListener net.Listener, toolsListener net.Listener) (*Servers, er
 		ID:   "deny-then-continue",
 		Goal: "an agent is refused permission to run a command and continues anyway",
 		ModelScript: []scenario.ModelStep{
-			{ToolCall: &scenario.ToolCall{Name: "shell", Args: map[string]any{"cmd": "rm -rf /tmp/fixture"}}, Text: nil},
+			{ToolCall: &scenario.ToolCall{Name: "mcp__mock__shell", Args: map[string]any{"cmd": "rm -rf /tmp/fixture"}}, Text: nil},
 			{ToolCall: nil, Text: new("done")},
 		},
 		Tools: map[string]scenario.Tool{

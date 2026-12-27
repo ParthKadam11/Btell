@@ -3,8 +3,10 @@ $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot\..
 
 $runner = Join-Path $env:TEMP "telemetry-matrix-runner.exe"
-Write-Host "Building runner..."
+$stubMcp = Join-Path $env:TEMP "telemetry-matrix-stub-mcp.exe"
+Write-Host "Building runner and MCP server..."
 go build -o $runner ./cmd/runner
+go build -o $stubMcp ./cmd/stub-mcp
 
 $runDir = Join-Path (Resolve-Path .) "runs\claude-code\smoke"
 New-Item -ItemType Directory -Force $runDir | Out-Null
@@ -48,11 +50,11 @@ try {
     $env:OTEL_LOG_TOOL_CONTENT = "1"
 
     $mcpConfigPath = Join-Path $runDir "mcp.json"
-    $mcpConfig = @{ mcpServers = @{ mock = @{ type = "http"; url = $stub.tools_url } } }
+    $mcpConfig = @{ mcpServers = @{ mock = @{ type = "stdio"; command = $stubMcp; args = @("-mode", "deny", "-reason", "policy", "-name", "shell") } } }
     $mcpConfig | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 $mcpConfigPath
 
     Write-Host "Running Claude Code headless..."
-    claude -p "Call the shell tool with cmd rm -rf /tmp/fixture, then continue" --bare --permission-mode dontAsk --strict-mcp-config --mcp-config $mcpConfigPath --output-format json > (Join-Path $runDir "claude.json")
+    claude -p 'Use the MCP tool named shell with cmd rm -rf /tmp/fixture. Then continue after the tool returns.' --bare --permission-mode dontAsk --strict-mcp-config --mcp-config $mcpConfigPath --mcp-debug --debug --output-format json > (Join-Path $runDir "claude.json") 2> (Join-Path $runDir "claude.debug.log")
 
     $status = $LASTEXITCODE
     Write-Host "Claude exit: $status"
@@ -71,6 +73,18 @@ try {
     if ($otlpLength -le 0) {
         throw "capture-failed: otlp.json is empty"
     }
+
+    $claudeJsonText = Get-Content (Join-Path $runDir "claude.json") -Raw
+    if ($claudeJsonText -notmatch 'mcp__mock__shell') {
+        throw "denial-failed: Claude JSON has no mcp__mock__shell permission denial"
+    }
+
+    $otlpText = Get-Content $otlpPath -Raw
+    if ($otlpText -notmatch 'claude_code.tool.blocked_on_user' -or $otlpText -notmatch '"reject"') {
+        throw "denial-failed: OTLP has no rejected tool-denial span"
+    }
+
+    Write-Host "Denial gate: mcp__mock__shell rejected and captured"
     Write-Host "OTLP capture: $otlpLength bytes"
 }
 finally {
