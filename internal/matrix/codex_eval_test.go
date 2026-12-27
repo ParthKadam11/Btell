@@ -7,6 +7,11 @@ import (
 	"telemetrymatrix/internal/matrix"
 )
 
+const (
+	testInputCountAttr  = "input_token_count"
+	testOutputCountAttr = "output_token_count"
+)
+
 func logRecord(name string, attrs map[string]string) matrix.LogRecord {
 	merged := maps.Clone(attrs)
 	merged["event.name"] = name
@@ -24,15 +29,15 @@ func TestCodexCheckEvaluators(t *testing.T) {
 		logRecord("codex.conversation_starts", map[string]string{}),
 		logRecord("codex.sse_event", map[string]string{
 			"event.kind":              "response.completed",
-			"input_token_count":       "1",
-			"output_token_count":      "1",
+			testInputCountAttr:        "1",
+			testOutputCountAttr:       "1",
 			"cached_token_count":      "0",
 			"cache_write_token_count": "0",
 		}),
 		logRecord("codex.sse_event", map[string]string{
 			"event.kind":              "response.completed",
-			"input_token_count":       "1",
-			"output_token_count":      "1",
+			testInputCountAttr:        "1",
+			testOutputCountAttr:       "1",
 			"cached_token_count":      "0",
 			"cache_write_token_count": "0",
 		}),

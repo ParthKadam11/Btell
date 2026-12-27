@@ -21,7 +21,7 @@ never inferred PASS/FAIL.
 
 ## Status
 
-All four agents have live captures. 27 of 52 rows are evaluated
+All four agents have live captures. 30 of 52 rows are evaluated
 (PASS/FAIL from capture evidence); the rest are **NOT-EVALUATED** pending
 dedicated scenarios (retries, emitter-off, decoy success, resolved command,
 sub-agent linkage).

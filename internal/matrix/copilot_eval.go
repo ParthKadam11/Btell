@@ -31,6 +31,13 @@ func EvaluateCopilotCheck(checkID string, spans []Span, metrics map[string]int64
 			return false, false
 		}
 		return strings.HasPrefix(permission.Attributes["github.copilot.permission.result"], "denied-"), true
+	case CheckConversationBoundaryMissing:
+		for _, span := range spans {
+			if span.Attributes["github.copilot.initiator"] == "user" {
+				return true, true
+			}
+		}
+		return false, len(spans) > 0
 	case CheckCostAttributeMissing:
 		if len(spans) == 0 {
 			return false, false

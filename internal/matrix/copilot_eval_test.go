@@ -22,11 +22,13 @@ func TestCopilotCheckEvaluators(t *testing.T) {
 			"gen_ai.usage.input_tokens":  "1",
 			"gen_ai.usage.output_tokens": "1",
 			"github.copilot.cost":        "0",
+			"github.copilot.initiator":   "user",
 		}},
 		{Name: "chat stub", Attributes: map[string]string{
 			"gen_ai.usage.input_tokens":  "1",
 			"gen_ai.usage.output_tokens": "1",
 			"github.copilot.cost":        "0",
+			"github.copilot.initiator":   "agent",
 		}},
 	}
 	metrics := map[string]int64{
@@ -44,6 +46,7 @@ func TestCopilotCheckEvaluators(t *testing.T) {
 		{check: testCheckDenialReasonMislabelled, pass: true},
 		{check: testCheckCostAttributeMissing, pass: true},
 		{check: testCheckUsageDoubleCounted, pass: true},
+		{check: testCheckConversationBoundaryMissing, pass: true},
 	}
 	for _, tc := range cases {
 		got, evaluated := matrix.EvaluateCopilotCheck(tc.check, spans, metrics)

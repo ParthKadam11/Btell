@@ -298,7 +298,7 @@ func geminiRow(checkID string, fallback agentResult, fallbackFound bool) matrixR
 	if parseErr != nil || len(logs) == 0 {
 		return otherRow(checkID, "gemini-cli", fallback, fallbackFound)
 	}
-	passed, evaluated := matrix.EvaluateGeminiCheck(checkID, logs)
+	passed, evaluated := matrix.EvaluateGeminiCheck(checkID, logs, readGeminiUsage("runs/gemini-cli/smoke/gemini.json"))
 	if !evaluated {
 		return matrixRow{Agent: "gemini-cli", AgentVersion: "0.74.1", Check: checkID, Verdict: matrix.VerdictNotEvaluated, Capture: geminiCapturePath, Reason: noDecidableReason, Reproduce: ""}
 	}
@@ -342,6 +342,39 @@ func copilotRow(checkID string, fallback agentResult, fallbackFound bool) matrix
 		reproduce = "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/smoke-copilot.ps1"
 	}
 	return matrixRow{Agent: "copilot-cli", AgentVersion: "1.0.129", Check: checkID, Verdict: verdict, Capture: copilotCapturePath, Reason: reason, Reproduce: reproduce}
+}
+
+type geminiStatsJSON struct {
+	Stats struct {
+		Models map[string]struct {
+			Tokens struct {
+				Input  int64 `json:"input"`
+				Cached int64 `json:"cached"`
+				// Candidates is the output token total reported by the CLI.
+				Candidates int64 `json:"candidates"`
+			} `json:"tokens"`
+		} `json:"models"`
+	} `json:"stats"`
+}
+
+func readGeminiUsage(path string) *matrix.Usage {
+	data := readRunsFile(path)
+	if data == nil {
+		return nil
+	}
+	text := decodeMaybeUTF16(data)
+	var parsed geminiStatsJSON
+	err := json.Unmarshal([]byte(text), &parsed)
+	if err != nil {
+		return nil
+	}
+	usage := &matrix.Usage{InputTokens: 0, OutputTokens: 0, CacheReadTokens: 0, CacheCreationTokens: 0}
+	for _, model := range parsed.Stats.Models {
+		usage.InputTokens += model.Tokens.Input
+		usage.OutputTokens += model.Tokens.Candidates
+		usage.CacheReadTokens += model.Tokens.Cached
+	}
+	return usage
 }
 
 func loadAgentResult(path string) (agentResult, bool) {
