@@ -6,3 +6,8 @@ coverage.html
 .agent-work/
 .agents/
 skills-lock.json
+runs/codex-cli/smoke/codex-home/.*/
+runs/codex-cli/smoke/codex-home/*.sqlite*
+runs/codex-cli/smoke/codex-home/*.json
+runs/codex-cli/smoke/codex-home/*.toml.backup
+runs/codex-cli/smoke/otlp.json
