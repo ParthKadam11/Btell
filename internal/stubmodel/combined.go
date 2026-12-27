@@ -19,8 +19,7 @@ func NewCombinedHandler(script scenario.Scenario) http.Handler {
 	mux.Handle("/api/hello", anthropic)
 	mux.Handle("/responses", responses)
 	mux.Handle("/models", responses)
-	mux.Handle("/v1beta/models/stub:streamGenerateContent", gemini)
-	mux.Handle("/v1beta/models/stub:generateContent", gemini)
+	mux.Handle("/v1beta/models/", gemini)
 	mux.Handle("/v1/chat/completions", chat)
 
 	return mux

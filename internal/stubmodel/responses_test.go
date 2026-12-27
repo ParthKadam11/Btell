@@ -56,7 +56,7 @@ func TestResponsesServerFunctionCallAndText(t *testing.T) {
 		"event: response.created",
 		"event: response.output_item.added",
 		"\"type\":\"function_call\"",
-		"\"name\":\"shell\"",
+		"\"name\":\"exec_command\"",
 		"\"arguments\":\"{\\\"cmd\\\":\\\"rm -rf /tmp/fixture\\\"}\"",
 		"event: response.function_call_arguments.done",
 		"event: response.completed",

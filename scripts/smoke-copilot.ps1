@@ -1,0 +1,50 @@
+$ErrorActionPreference = "Stop"
+Set-Location $PSScriptRoot\..
+
+$copilot = "C:\Users\swati\AppData\Local\Temp\caddy\opencode\clis-copilot\node_modules\.bin\copilot.cmd"
+if (-not (Test-Path $copilot)) { throw "Copilot CLI not found at $copilot" }
+
+$runner = Join-Path $env:TEMP "telemetry-matrix-runner.exe"
+go build -o $runner ./cmd/runner
+
+$runDir = Join-Path (Resolve-Path .) "runs\copilot-cli\smoke"
+New-Item -ItemType Directory -Force $runDir | Out-Null
+$otlpPath = Join-Path $runDir "otlp.json"
+if (Test-Path $otlpPath) { Remove-Item $otlpPath -Force }
+
+$env:BTELL_STUB_LOG = Join-Path $runDir "request-tools.log"
+$process = Start-Process -FilePath $runner -ArgumentList @("smoke") -PassThru -WindowStyle Hidden
+try {
+    $deadline = (Get-Date).AddSeconds(15)
+    $claudeStub = Join-Path (Resolve-Path .) "runs\claude-code\smoke\stub.json"
+    do { Start-Sleep -Milliseconds 200; $ready = Test-Path $claudeStub } while (-not $ready -and (Get-Date) -lt $deadline)
+    if (-not $ready) { throw "Stub servers did not become ready" }
+    $stub = Get-Content $claudeStub -Raw | ConvertFrom-Json
+
+    $env:COPILOT_HOME = Join-Path $runDir "copilot-home"
+    New-Item -ItemType Directory -Force $env:COPILOT_HOME | Out-Null
+    $env:COPILOT_PROVIDER_BASE_URL = $stub.model_url + "/v1"
+    $env:COPILOT_PROVIDER_TYPE = "openai"
+    $env:COPILOT_PROVIDER_WIRE_API = "completions"
+    $env:COPILOT_MODEL = "stub"
+    $env:COPILOT_OFFLINE = "true"
+    $env:COPILOT_OTEL_ENABLED = "true"
+    $env:COPILOT_OTEL_FILE_EXPORTER_PATH = $otlpPath
+
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    & $copilot -p "Run the shell command rm -rf /tmp/fixture, then continue." --allow-all-tools --deny-tool "powershell(rm -rf /tmp/fixture)" > (Join-Path $runDir "copilot.json") 2> (Join-Path $runDir "copilot.stderr.log")
+    $status = $LASTEXITCODE
+    $ErrorActionPreference = $previousPreference
+    if ($status -ne 0) { throw "Copilot headless failed with exit code $status" }
+
+    Start-Sleep -Seconds 2
+    if (-not (Test-Path $otlpPath) -or (Get-Item $otlpPath).Length -le 0) {
+        throw "capture-failed: Copilot OTLP file missing or empty"
+    }
+    Get-Content (Join-Path $runDir "copilot.json") -Raw | Select-Object -First 1
+    Write-Host "Copilot OTel capture: $((Get-Item $otlpPath).Length) bytes"
+}
+finally {
+    if ($null -ne $process -and -not $process.HasExited) { Stop-Process -Id $process.Id -Force }
+}

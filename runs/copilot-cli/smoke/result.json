@@ -1,11 +1,10 @@
 {
   "agent": "copilot-cli",
-  "agent_version": null,
+  "agent_version": "1.0.129",
   "scenario": "deny-then-continue",
   "verdict": "NOT-EVALUATED",
-  "reason": "Copilot CLI is not installed locally. Unit-only OpenAI Chat Completions encoder exists; no BYOK provider, file exporter, or live OTLP capture was verified.",
-  "capture": null,
-  "capture_status": "not-installed",
-  "dialect": "openai-chat",
-  "next_action": "install Copilot CLI, configure BYOK providers.json, and run live denial smoke"
+  "reason": "Fallback record only. Live BYOK offline capture exists at runs/copilot-cli/smoke/otlp.json; matrix rows are derived from it. Shell permission was denied with no interactive user available.",
+  "capture": "runs/copilot-cli/smoke/otlp.json",
+  "capture_status": "captured",
+  "dialect": "openai-chat"
 }

@@ -54,7 +54,7 @@ try {
     $mcpConfig | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 $mcpConfigPath
 
     Write-Host "Running Claude Code headless..."
-    claude -p 'Use the MCP tool named shell with cmd rm -rf /tmp/fixture. Then continue after the tool returns.' --bare --permission-mode dontAsk --strict-mcp-config --mcp-config $mcpConfigPath --mcp-debug --debug --output-format json > (Join-Path $runDir "claude.json") 2> (Join-Path $runDir "claude.debug.log")
+    claude -p 'Use the MCP tool named shell with cmd rm -rf /tmp/fixture. Then continue after the tool returns.' --bare --permission-mode dontAsk --strict-mcp-config --mcp-config $mcpConfigPath --mcp-debug --debug --output-format json 2> (Join-Path $runDir "claude.debug.log") | Out-File -Encoding utf8 (Join-Path $runDir "claude.json")
 
     $status = $LASTEXITCODE
     Write-Host "Claude exit: $status"

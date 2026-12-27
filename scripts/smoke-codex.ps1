@@ -12,7 +12,7 @@ New-Item -ItemType Directory -Force $runDir | Out-Null
 
 $otelcol = "C:\Users\swati\AppData\Local\Temp\caddy\opencode\otelcol\otelcol.exe"
 if (-not (Test-Path $otelcol)) { throw "otelcol.exe not found" }
-$otelcolProcess = Start-Process -FilePath $otelcol -ArgumentList @("--config", (Join-Path (Resolve-Path .) "otelcol-codex.yml")) -PassThru -WindowStyle Hidden
+$otelcolProcess = Start-Process -FilePath $otelcol -ArgumentList @("--config", (Join-Path (Resolve-Path .) "otelcol-codex.yml")) -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $runDir "otelcol.stdout.log") -RedirectStandardError (Join-Path $runDir "otelcol.stderr.log")
 Start-Sleep -Seconds 1
 
 $process = Start-Process -FilePath $runner -ArgumentList @("smoke") -PassThru -WindowStyle Hidden
@@ -42,7 +42,9 @@ command = "$($stubMcp.Replace('\','/'))"
 args = ["-mode", "deny", "-reason", "policy", "-name", "shell"]
 
 [otel]
-exporter = { otlp-http = { endpoint = "http://127.0.0.1:4319", protocol = "binary" } }
+exporter = { otlp-http = { endpoint = "http://127.0.0.1:4319/v1/logs", protocol = "binary" } }
+trace_exporter = "none"
+metrics_exporter = "none"
 log_user_prompt = true
 "@
 

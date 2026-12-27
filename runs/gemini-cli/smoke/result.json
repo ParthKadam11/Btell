@@ -1,11 +1,10 @@
 {
   "agent": "gemini-cli",
-  "agent_version": null,
+  "agent_version": "0.74.1",
   "scenario": "deny-then-continue",
   "verdict": "NOT-EVALUATED",
-  "reason": "Gemini CLI and Antigravity CLI are not installed locally. Google replaced Gemini CLI for unpaid/Google One users on 2026-06-18, so no live pin could be verified. Unit-only Gemini generateContent encoder exists; no capture or PASS/FAIL verdict is claimed.",
-  "capture": null,
-  "capture_status": "not-installed",
-  "dialect": "generateContent",
-  "replacement": "pin Gemini CLI or install/evaluate Antigravity CLI"
+  "reason": "Fallback record only. Live collector OTLP capture exists at runs/gemini-cli/smoke/otlp.json; matrix rows are derived from it. Default tool set offers no shell tool in this version/configuration, so the attempted run_shell_command was recorded as not found.",
+  "capture": "runs/gemini-cli/smoke/otlp.json",
+  "capture_status": "captured",
+  "dialect": "generateContent"
 }

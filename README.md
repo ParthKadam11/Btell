@@ -21,7 +21,10 @@ never inferred PASS/FAIL.
 
 ## Status
 
-The Claude Code deny smoke is green. Codex is **NOT-EVALUATED**. Gemini and Copilot are **NOT-EVALUATED** until their CLIs are installed and live captures verified.
+All four agents have live captures. 27 of 52 rows are evaluated
+(PASS/FAIL from capture evidence); the rest are **NOT-EVALUATED** pending
+dedicated scenarios (retries, emitter-off, decoy success, resolved command,
+sub-agent linkage).
 
 ## Run
 

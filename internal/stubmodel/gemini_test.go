@@ -29,7 +29,7 @@ func TestGeminiGenerateContent(t *testing.T) {
 	server := httptest.NewServer(stubmodel.NewGeminiHandler(script))
 	t.Cleanup(server.Close)
 
-	request, err := http.NewRequestWithContext(context.Background(), http.MethodPost, server.URL+"/v1beta/models/stub:streamGenerateContent", http.NoBody)
+	request, err := http.NewRequestWithContext(context.Background(), http.MethodPost, server.URL+"/v1beta/models/gemini-2.5-flash:streamGenerateContent", http.NoBody)
 	if err != nil {
 		t.Fatalf("NewRequestWithContext: %v", err)
 	}
@@ -51,7 +51,8 @@ func TestGeminiGenerateContent(t *testing.T) {
 	bodyText := string(body)
 	for _, expected := range []string{
 		"functionCall",
-		"\"name\":\"shell\"",
+		"\"name\":\"run_shell_command\"",
+		"\"command\":\"rm -rf /tmp/fixture\"",
 		"rm -rf /tmp/fixture",
 		"usageMetadata",
 	} {
