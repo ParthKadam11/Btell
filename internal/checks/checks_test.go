@@ -3,7 +3,7 @@ package checks_test
 import (
 	"testing"
 
-	"telemetrymatrix/internal/checks"
+	"github.com/ParthKadam11/Btell/internal/checks"
 )
 
 func TestLoadAllChecks(t *testing.T) {

@@ -24,9 +24,14 @@ export async function unzip(buffer: ArrayBuffer): Promise<{ path: string; bytes:
     const payload = bytes.subarray(start, start + compressed);
     offset = start + compressed;
     if (name.endsWith("/")) continue;
-    if (method === 0) files.push({ path: name, bytes: payload });
-    else if (method === 8) files.push({ path: name, bytes: await inflate(payload) });
-    else throw new Error("This zip uses an unsupported compression method.");
+    const clean = name.replaceAll("\\", "/");
+    if (clean === ".." || clean.startsWith("../") || clean.startsWith("/") || /^[A-Za-z]:/.test(clean)) {
+      throw new Error("The zip file contains an unsafe path.");
+    }
+    const unpacked = method === 0 ? payload : method === 8 ? await inflate(payload) : null;
+    if (!unpacked) throw new Error("This zip uses an unsupported compression method.");
+    if (unpacked.byteLength > 20 * 1024 * 1024) throw new Error("Choose a file smaller than 20 MB.");
+    files.push({ path: clean, bytes: unpacked });
   }
   if (!files.length) throw new Error("The zip file contains no readable captures.");
   return files;

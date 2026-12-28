@@ -3,7 +3,7 @@ package stubmodel
 import (
 	"net/http"
 
-	"telemetrymatrix/internal/scenario"
+	"github.com/ParthKadam11/Btell/internal/scenario"
 )
 
 // NewCombinedHandler serves Anthropic, Responses, Gemini, and Chat dialects on one model server.

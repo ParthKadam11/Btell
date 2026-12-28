@@ -3,7 +3,7 @@ package scenario_test
 import (
 	"testing"
 
-	"telemetrymatrix/internal/scenario"
+	"github.com/ParthKadam11/Btell/internal/scenario"
 )
 
 func TestLoadAdditionalScenarios(t *testing.T) {

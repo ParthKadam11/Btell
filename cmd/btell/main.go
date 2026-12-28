@@ -2,23 +2,37 @@
 package main
 
 import (
+	"archive/zip"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
-	"telemetrymatrix/internal/matrix"
+	"github.com/ParthKadam11/Btell/internal/matrix"
 )
 
+const productVersion = "1.2.0"
+
 var (
-	errUsage        = errors.New("usage: btell check --capture <file-or-directory> [--check <id>] [--json] [--fail-on FAIL]")
+	errUsage        = errors.New("usage: btell check --capture <file-or-directory> [--check <id>] [--json] [--fail-on FAIL]\n       btell version")
 	errUnknownCheck = errors.New("unknown check")
 	errUnknownFail  = errors.New("unknown --fail-on value")
 	errChecksFailed = errors.New("one or more checks failed")
+	errNoCaptures   = errors.New("no .json, .jsonl, or .ndjson captures found")
+	errZipPath      = errors.New("zip entry escapes the archive")
+	errCaptureLarge = errors.New("capture is larger than 20 MB")
+	errZipTooMany   = errors.New("zip contains more than 256 capture files")
+)
+
+const (
+	maxCaptureBytes = 20 << 20
+	maxZipFiles     = 256
 )
 
 func main() {
@@ -30,6 +44,10 @@ func main() {
 }
 
 func run(args []string) error {
+	if len(args) == 1 && (args[0] == "version" || args[0] == "--version" || args[0] == "-version") {
+		_, err := fmt.Fprintf(os.Stdout, "btell %s\nchecks_version: %s\n", productVersion, matrix.ChecksVersion)
+		return err
+	}
 	if len(args) == 0 || args[0] != "check" {
 		return errUsage
 	}
@@ -138,6 +156,9 @@ func readCapture(root string) ([]matrix.OwnFile, error) {
 		return nil, err
 	}
 	if !info.IsDir() {
+		if strings.EqualFold(filepath.Ext(root), ".zip") {
+			return readZip(root)
+		}
 		data, readErr := readUserFile(root)
 		if readErr != nil {
 			return nil, readErr
@@ -145,7 +166,7 @@ func readCapture(root string) ([]matrix.OwnFile, error) {
 		return []matrix.OwnFile{{Path: filepath.Base(root), Data: data}}, nil
 	}
 	var files []matrix.OwnFile
-	err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
+	err = filepath.WalkDir(root, func(filePath string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
@@ -153,21 +174,77 @@ func readCapture(root string) ([]matrix.OwnFile, error) {
 			return nil
 		}
 		name := entry.Name()
-		if !strings.HasSuffix(name, ".json") && !strings.HasSuffix(name, ".jsonl") {
+		if !captureName(name) {
 			return nil
 		}
-		data, readErr := readUserFile(path)
+		data, readErr := readUserFile(filePath)
 		if readErr != nil {
 			return readErr
 		}
-		relative, relErr := filepath.Rel(root, path)
+		relative, relErr := filepath.Rel(root, filePath)
 		if relErr != nil {
 			return relErr
 		}
 		files = append(files, matrix.OwnFile{Path: filepath.ToSlash(relative), Data: data})
 		return nil
 	})
-	return files, err
+	if err != nil {
+		return nil, err
+	}
+	if len(files) == 0 {
+		return nil, fmt.Errorf("%w in %s", errNoCaptures, root)
+	}
+	return files, nil
+}
+
+func captureName(name string) bool {
+	lower := strings.ToLower(name)
+	return strings.HasSuffix(lower, ".json") || strings.HasSuffix(lower, ".jsonl") || strings.HasSuffix(lower, ".ndjson")
+}
+
+func readZip(root string) ([]matrix.OwnFile, error) {
+	reader, err := zip.OpenReader(root)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = reader.Close() }()
+	var files []matrix.OwnFile
+	for _, entry := range reader.File {
+		if entry.FileInfo().IsDir() || !captureName(entry.Name) {
+			continue
+		}
+		clean := path.Clean(strings.ReplaceAll(entry.Name, "\\", "/"))
+		if clean == ".." || strings.HasPrefix(clean, "../") || path.IsAbs(clean) {
+			return nil, fmt.Errorf("%w: %s", errZipPath, entry.Name)
+		}
+		opened, openErr := entry.Open()
+		if openErr != nil {
+			return nil, openErr
+		}
+		if entry.UncompressedSize64 > maxCaptureBytes {
+			_ = opened.Close()
+			return nil, fmt.Errorf("%w: %s", errCaptureLarge, clean)
+		}
+		data, readErr := io.ReadAll(io.LimitReader(opened, maxCaptureBytes+1))
+		closeErr := opened.Close()
+		if readErr != nil {
+			return nil, readErr
+		}
+		if closeErr != nil {
+			return nil, closeErr
+		}
+		if len(data) > maxCaptureBytes {
+			return nil, fmt.Errorf("%w: %s", errCaptureLarge, clean)
+		}
+		files = append(files, matrix.OwnFile{Path: clean, Data: data})
+		if len(files) > maxZipFiles {
+			return nil, errZipTooMany
+		}
+	}
+	if len(files) == 0 {
+		return nil, fmt.Errorf("%w in %s", errNoCaptures, root)
+	}
+	return files, nil
 }
 
 func readUserFile(path string) ([]byte, error) {
@@ -181,5 +258,12 @@ func readUserFile(path string) ([]byte, error) {
 		return nil, err
 	}
 	defer func() { _ = root.Close() }()
+	info, err := root.Stat(filepath.Base(abs))
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() > maxCaptureBytes {
+		return nil, fmt.Errorf("%w: %s", errCaptureLarge, path)
+	}
 	return root.ReadFile(filepath.Base(abs))
 }

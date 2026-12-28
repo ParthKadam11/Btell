@@ -1,4 +1,4 @@
-module telemetrymatrix
+module github.com/ParthKadam11/Btell
 
 go 1.26
 toolchain go1.26.12

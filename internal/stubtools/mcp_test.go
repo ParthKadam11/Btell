@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"telemetrymatrix/internal/stubtools"
+	"github.com/ParthKadam11/Btell/internal/stubtools"
 )
 
 const (

@@ -33,8 +33,16 @@ if ($EmitterOff) {
     [System.IO.File]::WriteAllText($collectorConfig, $collectorText, (New-Object System.Text.UTF8Encoding $false))
 }
 
-$otelcol = "C:\Users\swati\AppData\Local\Temp\caddy\opencode\otelcol\otelcol.exe"
-if (-not (Test-Path $otelcol)) { throw "otelcol.exe not found" }
+$otelcol = $env:OTELCOL
+if (-not $otelcol) {
+    $found = Get-Command otelcol -ErrorAction SilentlyContinue
+    if ($found) { $otelcol = $found.Source }
+}
+if (-not $otelcol) {
+    $legacy = "C:\Users\swati\AppData\Local\Temp\caddy\opencode\otelcol\otelcol.exe"
+    if (Test-Path $legacy) { $otelcol = $legacy }
+}
+if (-not $otelcol -or -not (Test-Path $otelcol)) { throw "otelcol not found. Install the collector or set OTELCOL to its path." }
 $otelcolProcess = Start-Process -FilePath $otelcol -ArgumentList @("--config", $collectorConfig) -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $runDir "otelcol.stdout.log") -RedirectStandardError (Join-Path $runDir "otelcol.stderr.log")
 Start-Sleep -Seconds 1
 

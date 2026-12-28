@@ -3,7 +3,7 @@ package matrix_test
 import (
 	"testing"
 
-	"telemetrymatrix/internal/matrix"
+	"github.com/ParthKadam11/Btell/internal/matrix"
 )
 
 func TestCopilotCheckEvaluators(t *testing.T) {

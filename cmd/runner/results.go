@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"telemetrymatrix/internal/matrix"
+	"github.com/ParthKadam11/Btell/internal/matrix"
 )
 
 type matrixFile struct {

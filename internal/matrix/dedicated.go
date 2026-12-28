@@ -428,8 +428,12 @@ func parseEvidenceDocument(message json.RawMessage) ([]evidenceRecord, error) {
 	if native.Type == kindMetric || len(native.DataPoints) > 0 {
 		return convertMetricRecords(native, nativeResourceAttributes(native.Resource)), nil
 	}
-	if native.Name != "" && native.SpanID != "" {
-		records = append(records, convertEvidence(native, kindSpan))
+	if native.Name != "" {
+		kind := kindSpan
+		if native.Type == kindLog || (native.SpanID == "" && native.Type != kindSpan) {
+			kind = kindLog
+		}
+		records = append(records, convertEvidence(native, kind))
 	}
 	return records, nil
 }

@@ -8,8 +8,8 @@ import (
 	"os"
 	"strings"
 
-	"telemetrymatrix/internal/checks"
-	"telemetrymatrix/internal/matrix"
+	"github.com/ParthKadam11/Btell/internal/checks"
+	"github.com/ParthKadam11/Btell/internal/matrix"
 )
 
 const (

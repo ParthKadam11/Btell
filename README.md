@@ -8,6 +8,27 @@ Btell checks coding-agent OpenTelemetry data. Drop a capture from your own harne
 
 Licensed under [Apache-2.0](LICENSE).
 
+## Install
+
+Btell needs Go 1.26.12.
+
+```powershell
+git clone https://github.com/ParthKadam11/Btell.git
+cd Btell
+go build -o btell ./cmd/btell
+./btell version
+```
+
+After a release is tagged with the public module path, install with:
+
+```powershell
+go install github.com/ParthKadam11/Btell/cmd/btell@latest
+```
+
+`go install` puts `btell` in `$(go env GOPATH)/bin`. Add that directory to `PATH` on Windows, macOS, and Linux.
+
+The `v1.0.0` and `v1.1.0` GitHub releases were created before binary assets and checksums existed. The release workflow publishes those files on the next `v*` tag. Until then, build from a clone.
+
 ## Five minutes
 
 ### 1. Get a capture
@@ -28,15 +49,18 @@ npm ci
 npm run dev
 ```
 
-Then open `http://localhost:5173/Btell/`. Drop `runs/codex-cli/smoke/otlp.json`, or use **Try the Codex CLI example**. That committed capture loads the matching Codex scenario files so all 13 checks can run.
+Node 24 is the version used by the published site. Then open `http://localhost:5173/Btell/`. Drop `runs/codex-cli/smoke/otlp.json`, a zip, a `.jsonl` or `.ndjson` file, or use **Try the Codex CLI example**. That committed capture loads the matching Codex scenario files so all 13 checks can run. Each dropped file must be smaller than 20 MB.
 
 ### 3. Read the failing checks
 
 Each card names the verdict, the deciding record, an excerpt, and a fix. The same check can be run offline:
 
 ```powershell
-go run ./cmd/btell check --capture runs/codex-cli --check cost-attribute-missing
+btell check --capture runs/codex-cli --check cost-attribute-missing
+btell check --capture runs/codex-cli --json
 ```
+
+`btell check` prints the report and exits 0 even when checks fail. Add `--fail-on FAIL` to exit 1. `NOT-EVALUATED` does not trip that flag.
 
 ### 4. Re-run
 
@@ -70,7 +94,19 @@ Always-on checks can PASS or FAIL from one capture: conversation identifiers, to
 
 **`btell check --fail-on FAIL` exits 1.** At least one check failed. NOT-EVALUATED does not trip `--fail-on FAIL`.
 
-Copy the example GitHub Action from [`examples/github-action.yml`](examples/github-action.yml). To add a check, follow [`CONTRIBUTING.md`](CONTRIBUTING.md).
+**The CLI cannot find a capture in a directory.** The directory walk reads `.json`, `.jsonl`, and `.ndjson`. Pass a zip to score an archive without unpacking it first.
+
+Copy the example GitHub Action from [`examples/github-action.yml`](examples/github-action.yml) and pin a release tag. To add a check, follow [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+## Architecture
+
+- `cmd/btell` scores a user capture, zip, or directory.
+- `internal/matrix` holds the 13 checks, convention detection, and evidence.
+- `web/src/check.ts` and `web/src/score.ts` run the same checks in the browser.
+- `cmd/runner matrix` regenerates the published matrix from archived live captures.
+- `checks/` stores the cited YAML for each check. `site/results.json` stores `checks_version` and the published rows.
+
+A user file is scored with the generic rules in `internal/matrix/score.go`. A full agent archive that includes `smoke/otlp.json` plus a dedicated scenario or `emitter-off/result.json` uses the same agent evaluators as the published matrix.
 
 ## Checks
 

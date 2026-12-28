@@ -1,0 +1,52 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    name: publish binaries
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: "1.26.12"
+          cache: true
+      - name: Build release archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          version="${GITHUB_REF_NAME}"
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+            os="${target%/*}"
+            arch="${target#*/}"
+            suffix=""
+            if [ "$os" = "windows" ]; then suffix=".exe"; fi
+            out="dist/btell-${version}-${os}-${arch}"
+            mkdir -p "$out"
+            GOOS="$os" GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o "$out/btell${suffix}" ./cmd/btell
+            if [ "$os" = "windows" ]; then
+              (cd dist && zip -r "btell-${version}-${os}-${arch}.zip" "btell-${version}-${os}-${arch}")
+            else
+              tar -C dist -czf "dist/btell-${version}-${os}-${arch}.tar.gz" "btell-${version}-${os}-${arch}"
+            fi
+          done
+          (cd dist && sha256sum btell-*.tar.gz btell-*.zip > checksums.txt)
+      - name: Upload release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release create "${GITHUB_REF_NAME}" --generate-notes
+          fi
+          gh release upload "${GITHUB_REF_NAME}" dist/btell-*.tar.gz dist/btell-*.zip dist/checksums.txt --clobber

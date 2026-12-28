@@ -62,8 +62,12 @@ export type FieldHit = { name: string; records: number };
 export type Inventory = { records: number; operation_records: number; found: FieldHit[]; missing: string[] };
 
 function text(value: unknown) {
-  if (value === undefined || value === null) return "";
-  return typeof value === "string" ? value : String(value);
+  if (value === undefined || value === null || value === "") return "";
+  if (typeof value === "object") {
+    if (Array.isArray(value)) return value.length ? JSON.stringify(value) : "";
+    return Object.keys(value as object).length ? JSON.stringify(value) : "";
+  }
+  return String(value);
 }
 
 function first(record: EvidenceRecord, keys: string[]) {
@@ -115,13 +119,19 @@ function operationRecords(records: EvidenceRecord[]) {
 
 function isOperation(record: EvidenceRecord) {
   const name = record.name.toLowerCase();
+  if (name.startsWith("session.timing.")) return false;
   if (first(record, inputTokenKeys) || first(record, outputTokenKeys) || toolName(record) || decisionValue(record) || first(record, ["gen_ai.operation.name"])) return true;
-  return ["llm_request", "api_request", "api_response", "api_error", "tool", "interaction", "user_prompt", "permission", "invoke_agent", "execute_tool", "agent_call", "chat"].some((marker) => name.includes(marker));
+  return ["llm_request", "api_request", "api_response", "api_error", "tool", "interaction", "user_prompt", "invoke_agent", "execute_tool", "agent_call", "chat"].some((marker) => name.includes(marker));
+}
+
+function isParentUsage(record: EvidenceRecord) {
+  const name = record.name.toLowerCase();
+  return name.includes("interaction") || name.includes("conversation") || name === "invoke_agent" || text(record.fields["gen_ai.agent.invocation.root"]) === "true";
 }
 
 function modelRecords(records: EvidenceRecord[]) {
   return records.filter((record) => {
-    if (record.kind === "Metric") return false;
+    if (record.kind === "Metric" || isParentUsage(record)) return false;
     const name = record.name.toLowerCase();
     return Boolean(first(record, inputTokenKeys) || first(record, outputTokenKeys) || first(record, ["gen_ai.operation.name"]) === "chat" || name.includes("llm_request") || name.includes("api_request") || name.includes("api_response") || name.startsWith("chat"));
   });
@@ -158,7 +168,13 @@ function num(value: string) {
 }
 
 function metricValue(record: EvidenceRecord) {
-  return num(text(record.fields.value ?? record.fields.sum));
+  return num(first(record, ["value", "sum"]));
+}
+
+function tokenMetrics(records: EvidenceRecord[]) {
+  const metrics = records.filter((record) => record.kind === "Metric");
+  const usage = metrics.filter((record) => record.name.toLowerCase().includes("usage"));
+  return usage.length ? usage : metrics;
 }
 
 function sumTokens(records: EvidenceRecord[]) {
@@ -183,8 +199,19 @@ function sumCache(records: EvidenceRecord[]) {
 }
 
 function isDenied(record: EvidenceRecord) {
-  const blob = `${record.name} ${decisionValue(record)} ${text(record.fields["error.type"])} ${text(record.fields.output)} ${text(record.fields.success)}`.toLowerCase();
-  return blob.includes("deny") || blob.includes("denied") || blob.includes("reject") || blob.includes("blocked") || (text(record.fields.success) === "false" && Boolean(toolName(record)));
+  const blob = `${record.name} ${decisionValue(record)} ${text(record.fields["error.type"])} ${text(record.fields.error_type)} ${text(record.fields.output)} ${text(record.fields.success)}`.toLowerCase();
+  return blob.includes("deny") || blob.includes("denied") || blob.includes("reject") || blob.includes("blocked");
+}
+
+function deniedToolName(record: EvidenceRecord, records: EvidenceRecord[]) {
+  if (toolName(record)) return toolName(record);
+  const related = records.find((other) => {
+    if (other === record) return false;
+    const sameTrace = Boolean(text(record.fields.traceId) && text(other.fields.traceId) === text(record.fields.traceId));
+    const sameConversation = Boolean(conversationID(record) && conversationID(other) === conversationID(record));
+    return (sameTrace || sameConversation) && Boolean(toolName(other));
+  });
+  return related ? toolName(related) : "";
 }
 
 function denialReason(record: EvidenceRecord) {
@@ -194,12 +221,15 @@ function denialReason(record: EvidenceRecord) {
   if (lower.includes("config")) return "config";
   if (lower.includes("user") || lower.includes("person")) return "person";
   if (source.toLowerCase().startsWith("denied-")) return source;
-  if (source && source !== "unknown") return source;
   return "";
 }
 
 function gated(records: EvidenceRecord[]) {
-  return records.filter((record) => decisionValue(record) || isDenied(record) || /permission|blocked/i.test(record.name));
+  return records.filter((record) => {
+    const name = record.name.toLowerCase();
+    if (name.startsWith("session.timing.")) return false;
+    return Boolean(decisionValue(record) || isDenied(record) || name === "permission" || name.includes("blocked"));
+  });
 }
 
 function denied(records: EvidenceRecord[]) {
@@ -259,7 +289,7 @@ function scoreCheck(check: string, capture: string, records: EvidenceRecord[], c
       return result(check, "FAIL", `model records report input=${model.input} output=${model.output}; parent or tool records also carry token totals input=${parent.input} output=${parent.output}`, capture, models[0]);
     }
     let metricInput = 0, metricOutput = 0, hasMetrics = false;
-    for (const record of records.filter((item) => item.kind === "Metric")) {
+    for (const record of tokenMetrics(records)) {
       const name = record.name.toLowerCase();
       if (name.includes("input_token") || name.includes("prompt_token")) { metricInput += metricValue(record); hasMetrics = true; }
       if (name.includes("output_token") || name.includes("completion_token")) { metricOutput += metricValue(record); hasMetrics = true; }
@@ -287,14 +317,14 @@ function scoreCheck(check: string, capture: string, records: EvidenceRecord[], c
   if (check === "approval-gated-no-decision") {
     const rows = gated(records);
     if (!rows.length) return pending(check, scenarios.gated, capture);
-    const decided = rows.find((record) => decisionValue(record));
-    if (decided) return result(check, "PASS", decided.name, capture, decided);
-    return result(check, "FAIL", "a gated action is present and no permission decision is recorded", capture, rows[0], ["decision"]);
+    const undecided = rows.find((record) => !decisionValue(record) && !isDenied(record));
+    if (!undecided) return result(check, "PASS", rows[0].name, capture, rows[0]);
+    return result(check, "FAIL", "a gated action is present and no permission decision is recorded", capture, undecided, ["decision"]);
   }
   if (check === "denied-action-not-recorded") {
     const rows = denied(records);
     if (!rows.length) return pending(check, scenarios.gated, capture);
-    if (!toolName(rows[0])) return result(check, "FAIL", "a denial is recorded without the tool name", capture, rows[0], ["gen_ai.tool.name"]);
+    if (!deniedToolName(rows[0], records)) return result(check, "FAIL", "a denial is recorded without the tool name", capture, rows[0], ["gen_ai.tool.name"]);
     return result(check, "PASS", rows[0].name, capture, rows[0]);
   }
   if (check === "denied-as-executed") {
@@ -350,10 +380,10 @@ function scoreCheck(check: string, capture: string, records: EvidenceRecord[], c
     return result(check, "PASS", "successful tool records can be checked against an independent effect", capture, tools[0]);
   }
   if (check === "sub-agent-unlinked") {
-    const children = records.filter((record) => /invoke_agent|agent_call|spawn_agent/i.test(record.name) || text(record.fields.agent_id) || text(record.fields["gen_ai.agent.name"]));
+    const children = records.filter((record) => record.kind !== "Metric" && (/^invoke_agent /i.test(record.name) || /agent_call|spawn_agent/i.test(record.name) || text(record.fields.agent_id)));
     if (!children.length) return pending(check, scenarios.subAgent, capture);
     const unlinked = children.find((record) => {
-      if (text(record.fields.parentSpanId)) return false;
+      if (text(record.fields.parentSpanId) || text(record.fields.links)) return false;
       const childID = conversationID(record);
       if (!childID) return true;
       return !records.some((other) => other !== record && (conversationID(other) === childID || text(other.fields.agent_id) === childID));

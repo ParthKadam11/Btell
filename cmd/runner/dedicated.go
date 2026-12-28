@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"telemetrymatrix/internal/matrix"
+	"github.com/ParthKadam11/Btell/internal/matrix"
 )
 
 func dedicatedRow(agent, check string) (matrixRow, bool) {

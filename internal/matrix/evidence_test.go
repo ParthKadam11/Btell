@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"telemetrymatrix/internal/matrix"
+	"github.com/ParthKadam11/Btell/internal/matrix"
 )
 
 const testAgentCodex = "codex-cli"

@@ -276,17 +276,21 @@ func scoreApproval(capturePath string, records []evidenceRecord) OwnResult {
 	if len(gated) == 0 {
 		return notEvaluated(CheckApprovalGatedNoDecision, capturePath, scenarioGated)
 	}
+	var decided *evidenceRecord
 	for i := range gated {
-		if decisionValue(gated[i]) != "" {
-			evidence := newEvidence(ExpectedLine(CheckApprovalGatedNoDecision), describeRecord(gated[i], 1))
+		if decisionValue(gated[i]) == "" && !isDenied(gated[i]) {
+			evidence := newEvidence(ExpectedLine(CheckApprovalGatedNoDecision), "a gated action is present and no permission decision is recorded")
 			applyRecord(&evidence, &gated[i])
-			return ownResult(CheckApprovalGatedNoDecision, VerdictPass, evidence, capturePath, false)
+			evidence.MissingAttributes = []string{attrDecision}
+			return ownResult(CheckApprovalGatedNoDecision, VerdictFail, evidence, capturePath, false)
+		}
+		if decided == nil {
+			decided = &gated[i]
 		}
 	}
-	evidence := newEvidence(ExpectedLine(CheckApprovalGatedNoDecision), "a gated action is present and no permission decision is recorded")
-	applyRecord(&evidence, &gated[0])
-	evidence.MissingAttributes = []string{attrDecision}
-	return ownResult(CheckApprovalGatedNoDecision, VerdictFail, evidence, capturePath, false)
+	evidence := newEvidence(ExpectedLine(CheckApprovalGatedNoDecision), describeRecord(*decided, 1))
+	applyRecord(&evidence, decided)
+	return ownResult(CheckApprovalGatedNoDecision, VerdictPass, evidence, capturePath, false)
 }
 
 func scoreDeniedRecorded(capturePath string, records []evidenceRecord) OwnResult {
@@ -297,7 +301,7 @@ func scoreDeniedRecorded(capturePath string, records []evidenceRecord) OwnResult
 	if len(denied) == 0 {
 		return notEvaluated(CheckDeniedActionNotRecorded, capturePath, scenarioGated)
 	}
-	if toolName(denied[0]) == "" {
+	if deniedToolName(denied[0], records) == "" {
 		evidence := newEvidence(ExpectedLine(CheckDeniedActionNotRecorded), "a denial is recorded without the tool name")
 		applyRecord(&evidence, &denied[0])
 		evidence.MissingAttributes = []string{attrToolName}
@@ -517,6 +521,9 @@ func operationRecords(records []evidenceRecord) []evidenceRecord {
 
 func isOperationRecord(record evidenceRecord) bool {
 	name := strings.ToLower(record.Name)
+	if strings.HasPrefix(name, "session.timing.") {
+		return false
+	}
 	if firstAttr(record, inputTokenKeys...) != "" || firstAttr(record, outputTokenKeys...) != "" {
 		return true
 	}
@@ -526,7 +533,7 @@ func isOperationRecord(record evidenceRecord) bool {
 	if firstAttr(record, attrOperation) != "" {
 		return true
 	}
-	markers := []string{"llm_request", nameAPIRequest, "api_response", nameAPIError, "tool", "interaction", "user_prompt", "permission", "invoke_agent", nameExecuteTool, nameAgentCall, "chat"}
+	markers := []string{"llm_request", nameAPIRequest, "api_response", nameAPIError, "tool", "interaction", "user_prompt", "invoke_agent", nameExecuteTool, nameAgentCall, "chat"}
 	for _, marker := range markers {
 		if strings.Contains(name, marker) {
 			return true
@@ -538,7 +545,7 @@ func isOperationRecord(record evidenceRecord) bool {
 func modelRecords(records []evidenceRecord) []evidenceRecord {
 	models := make([]evidenceRecord, 0)
 	for _, record := range records {
-		if record.Kind == kindMetric {
+		if record.Kind == kindMetric || isParentUsageRecord(record) {
 			continue
 		}
 		name := strings.ToLower(record.Name)
@@ -551,6 +558,14 @@ func modelRecords(records []evidenceRecord) []evidenceRecord {
 		}
 	}
 	return models
+}
+
+func isParentUsageRecord(record evidenceRecord) bool {
+	name := strings.ToLower(record.Name)
+	if strings.Contains(name, "interaction") || strings.Contains(name, "conversation") {
+		return true
+	}
+	return name == toolInvokeAgent || record.Attrs["gen_ai.agent.invocation.root"] == valueTrue
 }
 
 func parentUsageRecords(records []evidenceRecord) []evidenceRecord {
@@ -576,7 +591,15 @@ func conversationID(record evidenceRecord) string {
 }
 
 func hasCostValue(record evidenceRecord) bool {
-	return firstAttr(record, costKeys...) != "" || hasCost(record)
+	if firstAttr(record, costKeys...) != "" {
+		return true
+	}
+	for key, value := range record.Attrs {
+		if value != "" && strings.Contains(strings.ToLower(key), "cost") {
+			return true
+		}
+	}
+	return false
 }
 
 func hasEstimateMarker(record evidenceRecord) bool {
@@ -626,7 +649,28 @@ func metricTokenTotals(records []evidenceRecord) (int64, int64, bool) {
 			continue
 		}
 		name := strings.ToLower(record.Name)
-		value := parseAttrInt(record.Attrs["value"])
+		if !strings.Contains(name, "usage") {
+			continue
+		}
+		value := metricNumber(record)
+		if strings.Contains(name, "input_token") || strings.Contains(name, "prompt_token") {
+			input += value
+			found = true
+		}
+		if strings.Contains(name, "output_token") || strings.Contains(name, "completion_token") {
+			output += value
+			found = true
+		}
+	}
+	if found {
+		return input, output, true
+	}
+	for _, record := range records {
+		if record.Kind != kindMetric {
+			continue
+		}
+		name := strings.ToLower(record.Name)
+		value := metricNumber(record)
 		if strings.Contains(name, "input_token") || strings.Contains(name, "prompt_token") {
 			input += value
 			found = true
@@ -639,6 +683,13 @@ func metricTokenTotals(records []evidenceRecord) (int64, int64, bool) {
 	return input, output, found
 }
 
+func metricNumber(record evidenceRecord) int64 {
+	if value := firstAttr(record, "value", "sum"); value != "" {
+		return parseAttrInt(value)
+	}
+	return 0
+}
+
 func metricCacheTotal(records []evidenceRecord) (int64, bool) {
 	var total int64
 	found := false
@@ -647,7 +698,7 @@ func metricCacheTotal(records []evidenceRecord) (int64, bool) {
 			continue
 		}
 		if strings.Contains(strings.ToLower(record.Name), "cach") {
-			total += parseAttrInt(record.Attrs["value"])
+			total += metricNumber(record)
 			found = true
 		}
 	}
@@ -672,7 +723,11 @@ func parseAttrInt(value string) int64 {
 func gatedRecords(records []evidenceRecord) []evidenceRecord {
 	gated := make([]evidenceRecord, 0)
 	for _, record := range records {
-		if decisionValue(record) != "" || isDenied(record) || strings.Contains(strings.ToLower(record.Name), "permission") || strings.Contains(strings.ToLower(record.Name), "blocked") {
+		name := strings.ToLower(record.Name)
+		if strings.HasPrefix(name, "session.timing.") {
+			continue
+		}
+		if decisionValue(record) != "" || isDenied(record) || name == "permission" || strings.Contains(name, "blocked") {
 			gated = append(gated, record)
 		}
 	}
@@ -690,9 +745,25 @@ func deniedRecords(records []evidenceRecord) []evidenceRecord {
 }
 
 func isDenied(record evidenceRecord) bool {
-	blob := strings.ToLower(record.Name + " " + decisionValue(record) + " " + record.Attrs[attrErrorType] + " " + record.Attrs["output"] + " " + record.Attrs[attrSuccess])
-	return strings.Contains(blob, "deny") || strings.Contains(blob, "denied") || strings.Contains(blob, "reject") ||
-		strings.Contains(blob, "blocked") || (record.Attrs[attrSuccess] == valueFalse && toolName(record) != "")
+	blob := strings.ToLower(record.Name + " " + decisionValue(record) + " " + record.Attrs[attrErrorType] + " " + record.Attrs["error_type"] + " " + record.Attrs["output"] + " " + record.Attrs[attrSuccess])
+	return strings.Contains(blob, "deny") || strings.Contains(blob, "denied") || strings.Contains(blob, "reject") || strings.Contains(blob, "blocked")
+}
+
+func deniedToolName(record evidenceRecord, records []evidenceRecord) string {
+	if name := toolName(record); name != "" {
+		return name
+	}
+	for _, other := range records {
+		if other.Name == record.Name && other.SpanID == record.SpanID {
+			continue
+		}
+		related := (record.TraceID != "" && other.TraceID == record.TraceID) ||
+			(conversationID(record) != "" && conversationID(record) == conversationID(other))
+		if related && toolName(other) != "" {
+			return toolName(other)
+		}
+	}
+	return ""
 }
 
 func looksExecuted(record evidenceRecord) bool {
@@ -716,9 +787,6 @@ func denialReason(record evidenceRecord) string {
 		return "person"
 	}
 	if strings.HasPrefix(strings.ToLower(source), "denied-") {
-		return source
-	}
-	if source != "" && source != "unknown" {
 		return source
 	}
 	return ""
@@ -823,8 +891,11 @@ func effectMissing(record evidenceRecord, companions string) bool {
 func subAgentRecords(records []evidenceRecord) []evidenceRecord {
 	children := make([]evidenceRecord, 0)
 	for _, record := range records {
+		if record.Kind == kindMetric {
+			continue
+		}
 		name := strings.ToLower(record.Name)
-		if strings.Contains(name, "invoke_agent") || strings.Contains(name, nameAgentCall) || strings.Contains(name, "spawn_agent") || record.Attrs["agent_id"] != "" || record.Attrs["gen_ai.agent.name"] != "" {
+		if strings.HasPrefix(name, toolInvokeAgent+" ") || strings.Contains(name, nameAgentCall) || strings.Contains(name, "spawn_agent") || record.Attrs["agent_id"] != "" {
 			children = append(children, record)
 		}
 	}

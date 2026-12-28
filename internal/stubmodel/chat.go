@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"telemetrymatrix/internal/scenario"
+	"github.com/ParthKadam11/Btell/internal/scenario"
 )
 
 // ChatServer is a stateful OpenAI Chat Completions-compatible handler.

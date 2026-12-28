@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"sync"
 
-	"telemetrymatrix/internal/scenario"
+	"github.com/ParthKadam11/Btell/internal/scenario"
 )
 
 // AnthropicServer is a stateful Anthropic Messages-compatible HTTP handler.

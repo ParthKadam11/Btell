@@ -86,9 +86,6 @@ func archiveAgent(index map[string][]byte) (string, bool) {
 			}
 		}
 	}
-	if data, ok := index["smoke/otlp.json"]; ok {
-		return detectAgent(data), true
-	}
 	return "", false
 }
 

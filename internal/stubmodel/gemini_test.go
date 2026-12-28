@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"telemetrymatrix/internal/scenario"
-	"telemetrymatrix/internal/stubmodel"
+	"github.com/ParthKadam11/Btell/internal/scenario"
+	"github.com/ParthKadam11/Btell/internal/stubmodel"
 )
 
 func TestGeminiGenerateContent(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"os"
 
-	"telemetrymatrix/internal/stubtools"
+	"github.com/ParthKadam11/Btell/internal/stubtools"
 )
 
 const invalidModeExitCode = 2

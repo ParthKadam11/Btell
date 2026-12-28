@@ -115,6 +115,7 @@ function decode(value: Json): unknown {
   for (const key of ["stringValue", "intValue", "boolValue", "doubleValue", "bytesValue"]) {
     if (key in value) return value[key];
   }
+  if (Object.keys(value).length === 0) return "";
   return value;
 }
 
@@ -149,6 +150,9 @@ export function parseCapture(text: string, telemetry: boolean): Capture {
       if (raw.spanId) fields.spanId = raw.spanId;
       if (raw.parentSpanId) fields.parentSpanId = raw.parentSpanId;
       if (raw.traceId) fields.traceId = raw.traceId;
+    }
+    if (Array.isArray(raw.links) && raw.links.length) {
+      fields.links = raw.links.map((link: Json) => String(link?.spanId ?? "")).filter(Boolean).join(",");
     }
     if (raw.status?.code) {
       const code = raw.status.code;
@@ -229,7 +233,7 @@ export function parseCapture(text: string, telemetry: boolean): Capture {
     }
     if (!doc.resourceSpans && !doc.resourceLogs && !doc.resourceMetrics && (doc.name || doc.descriptor)) {
       if (doc.type === "metric" || doc.dataPoints || doc.descriptor) addMetric(doc);
-      else add(doc.type === "log" ? "Log" : "Span", doc);
+      else add(doc.type === "log" || (!doc.spanId && doc.type !== "span") ? "Log" : "Span", doc);
     }
   }
   records.sort((a, b) => {

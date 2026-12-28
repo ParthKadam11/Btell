@@ -9,6 +9,9 @@ matrix:
 check-capture:
 	go run ./cmd/btell check --capture $(CAPTURE)
 
+web:
+	cd web && npm ci && npm run build
+
 site: matrix
 	cd web && npm run dev
 
@@ -24,7 +27,7 @@ check: fmt lint test build
 
 fmt:
 	gofumpt -w ./...
-	@gofumpt -l ./...
+	test -z "$$(gofumpt -l ./...)"
 
 lint:
 	go vet ./...

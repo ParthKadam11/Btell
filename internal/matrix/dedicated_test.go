@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"telemetrymatrix/internal/matrix"
+	"github.com/ParthKadam11/Btell/internal/matrix"
 )
 
 func loadDedicated(t *testing.T, agent, scenario string) ([]byte, matrix.DedicatedMetadata) {
@@ -56,8 +56,10 @@ func assertDedicated(t *testing.T, agent, check string, want matrix.Verdict) {
 	}
 }
 
+const testAgentCopilot = "copilot-cli"
+
 func TestDedicatedArchivedCaptures(t *testing.T) {
-	agents := []string{"claude-code", "codex-cli", "gemini-cli", "copilot-cli"}
+	agents := []string{"claude-code", "codex-cli", "gemini-cli", testAgentCopilot}
 	pass, fail := matrix.VerdictPass, matrix.VerdictFail
 	cases := []struct {
 		check string
@@ -85,7 +87,7 @@ func TestDedicatedArchivedCaptures(t *testing.T) {
 func TestDedicatedRejectsIncompleteRuns(t *testing.T) {
 	telemetry := []byte(`{"name":"chat stub","spanId":"1","attributes":{"gen_ai.operation.name":"chat"}}`)
 	var meta matrix.DedicatedMetadata
-	meta.Agent = "copilot-cli"
+	meta.Agent = testAgentCopilot
 	meta.AgentVersion = "1"
 	meta.TimedOut = true
 	got, _ := matrix.EvaluateDedicated(matrix.CheckInvisibleRetries, telemetry, meta)

@@ -3,8 +3,16 @@ param([switch]$EmitterOff)
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot\..
 
-$copilot = "C:\Users\swati\AppData\Local\Temp\caddy\opencode\clis-copilot\node_modules\.bin\copilot.cmd"
-if (-not (Test-Path $copilot)) { throw "Copilot CLI not found at $copilot" }
+$copilot = $env:BTELL_COPILOT
+if (-not $copilot) {
+    $found = Get-Command copilot -ErrorAction SilentlyContinue
+    if ($found) { $copilot = $found.Source }
+}
+if (-not $copilot) {
+    $legacy = "C:\Users\swati\AppData\Local\Temp\caddy\opencode\clis-copilot\node_modules\.bin\copilot.cmd"
+    if (Test-Path $legacy) { $copilot = $legacy }
+}
+if (-not $copilot -or -not (Test-Path $copilot)) { throw "Copilot CLI not found. Install it, put it on PATH, or set BTELL_COPILOT." }
 
 $runner = Join-Path $env:TEMP "telemetry-matrix-runner.exe"
 go build -o $runner ./cmd/runner

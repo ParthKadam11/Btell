@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"telemetrymatrix/internal/matrix"
+	"github.com/ParthKadam11/Btell/internal/matrix"
 )
 
 func TestWriteMatrixNeverPublishesCaptureFailedAsPass(t *testing.T) {

@@ -81,14 +81,14 @@ def executable(agent):
     else:
         candidates = [p for base in legacy_paths("clis-copilot") for p in [base / "node_modules/@github/copilot/npm-loader.js"]]
         short = "copilot"
+    found = shutil.which(short)
+    if found:
+        return [found]
     if os.name == "nt":
         found = first_existing(candidates)
         if found:
             return [node, found] if found.endswith(".js") else [found]
-    found = shutil.which(short)
-    if not found:
-        raise RuntimeError(f"{short} not found; set {env_name} to its executable")
-    return [found]
+    raise RuntimeError(f"{short} not found; set {env_name} to its executable")
 
 
 def collector():

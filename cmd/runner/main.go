@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"telemetrymatrix/internal/runner"
+	"github.com/ParthKadam11/Btell/internal/runner"
 )
 
 var errUsage = errors.New("usage: runner smoke | runner matrix")

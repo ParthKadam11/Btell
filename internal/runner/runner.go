@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"telemetrymatrix/internal/scenario"
-	"telemetrymatrix/internal/stubmodel"
-	"telemetrymatrix/internal/stubtools"
+	"github.com/ParthKadam11/Btell/internal/scenario"
+	"github.com/ParthKadam11/Btell/internal/stubmodel"
+	"github.com/ParthKadam11/Btell/internal/stubtools"
 )
 
 const (

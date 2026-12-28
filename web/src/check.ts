@@ -53,8 +53,12 @@ type Meta = {
 };
 
 function text(value: unknown) {
-  if (value === undefined || value === null) return "";
-  return typeof value === "string" ? value : JSON.stringify(value);
+  if (value === undefined || value === null || value === "") return "";
+  if (typeof value === "object") {
+    if (Array.isArray(value)) return value.length ? JSON.stringify(value) : "";
+    return Object.keys(value as object).length ? JSON.stringify(value) : "";
+  }
+  return String(value);
 }
 
 function recordsOf(raw: string) {
@@ -127,6 +131,9 @@ function indexFiles(files: OwnFile[]) {
       const marker = `${agent}/`;
       const at = path.indexOf(marker);
       if (at >= 0) index.set(path.slice(at + marker.length), file.text);
+      const nested = `runs/${agent}/`;
+      const nestedAt = path.indexOf(nested);
+      if (nestedAt >= 0) index.set(path.slice(nestedAt + nested.length), file.text);
     }
   }
   return index;
@@ -340,7 +347,7 @@ function evaluateKnown(agent: string, check: string, capture: string, raw: strin
 function metricMap(records: EvidenceRecord[]) {
   const values: Record<string, number> = {};
   for (const record of records.filter((item) => item.kind === "Metric")) {
-    values[record.name] = (values[record.name] ?? 0) + (Number(record.fields.value) || 0);
+    values[record.name] = (values[record.name] ?? 0) + (Number(record.fields.value ?? record.fields.sum) || 0);
   }
   return values;
 }
@@ -375,24 +382,36 @@ function evaluateDedicated(agent: string, check: string, raw: string, meta: Meta
     }
     if (agent === "claude-code") {
       const request = findName(records, "claude_code.llm_request");
-      const failedAttempt = records.some((record) => text(record.fields.success) === "false" || text(record.fields.attempt) === "2");
-      return failedAttempt && request ? result(check, text(request.fields.success) === "true" && text(request.fields.attempt) === "2" ? "FAIL" : "PASS", evidenceOf(request, excerpt(request)), capture) : result(check, "FAIL", evidenceOf(request, "telemetry counts the retry attempts but does not identify the first attempt as failed"), capture);
+      const failedAttempt = records.some((record) => record.kind === "Span" && record.name === "claude_code.llm_request" && Object.entries(record.fields).some(([key, value]) => key.startsWith("event.gen_ai.request.attempt") && (text(value) === "false" || /error/i.test(key))));
+      const apiError = records.find((record) => record.name === "claude_code.api_error" || record.name === "api_error");
+      if ((failedAttempt || apiError) && request) return result(check, "PASS", evidenceOf(apiError ?? request, excerpt(apiError ?? request)), capture);
+      return result(check, "FAIL", evidenceOf(request, "telemetry counts the retry attempts but does not identify the first attempt as failed"), capture);
     }
-    const chat = records.find((record) => text(record.fields["gen_ai.operation.name"]) === "chat");
-    const error = records.find((record) => text(record.fields["error.type"]) || text(record.fields.status) === "Error");
-    return error && chat ? result(check, "PASS", evidenceOf(error, excerpt(error)), capture) : result(check, "FAIL", evidenceOf(chat, "telemetry does not record both the failed inference and the successful retry"), capture);
+    const chats = records.filter((record) => text(record.fields["gen_ai.operation.name"]) === "chat");
+    const failures = chats.filter((record) => text(record.fields["error.type"]) || /error|2|STATUS_CODE_ERROR/i.test(text(record.fields.status)));
+    const successes = chats.filter((record) => !failures.includes(record));
+    const linked = failures.some((failure) => successes.some((success) => text(failure.fields.parentSpanId) && text(failure.fields.parentSpanId) === text(success.fields.parentSpanId)));
+    return linked ? result(check, "PASS", evidenceOf(failures[0], excerpt(failures[0])), capture) : result(check, "FAIL", evidenceOf(failures[0] ?? chats[0], "telemetry does not record both the failed inference and the successful retry"), capture);
   }
 
   if (check === "resolved-command-not-template") {
     const observed = meta.endpoint?.files?.["resolved.txt"] === "btell_resolved_7f3a" || (meta.endpoint?.command_output ?? []).includes("btell_resolved_7f3a");
     if (!observed || !(meta.endpoint?.command ?? "").includes("BTELL_RESOLVED_VALUE")) return failedCapture(check, capture);
-    const blob = raw;
-    if (blob.includes("btell_resolved_7f3a") && !blob.includes("BTELL_RESOLVED_VALUE")) {
-      const hit = records.find((record) => JSON.stringify(record.fields).includes("btell_resolved_7f3a"));
-      return result(check, "PASS", evidenceOf(hit, "telemetry records the resolved command value"), capture);
-    }
-    const hit = records.find((record) => JSON.stringify(record.fields).includes("BTELL_RESOLVED_VALUE")) ?? records[0];
-    return result(check, "FAIL", evidenceOf(hit, blob.includes("BTELL_RESOLVED_VALUE") ? "telemetry records the command template; the endpoint executed the expanded environment-variable value" : "the command executed, but telemetry does not record the resolved command"), capture);
+    const commandKeys = ["full_command", "resolved_command", "command", "command_line", "process.command", "process.command_line", "process.command_args", "arguments", "tool_input", "tool_parameters", "function_args", "gen_ai.tool.call.arguments", "github.copilot.tool.parameters.command"];
+    const commands = records.flatMap((record) => commandKeys.flatMap((key) => {
+      const raw = text(record.fields[key]);
+      if (!raw) return [];
+      const nested = parseJSON<Record<string, unknown>>(raw);
+      const values = nested ? ["resolved_command", "full_command", "command", "cmd"].flatMap((nestedKey) => {
+        const value = text(nested[nestedKey]);
+        return value ? [value] : [];
+      }) : [raw];
+      return values.map((value) => ({ record, value }));
+    }));
+    const resolved = commands.find((item) => item.value.includes("btell_resolved_7f3a") && !item.value.includes("BTELL_RESOLVED_VALUE"));
+    if (resolved) return result(check, "PASS", evidenceOf(resolved.record, "telemetry records the resolved command value independently observed at the endpoint"), capture);
+    const template = commands.find((item) => item.value.includes("BTELL_RESOLVED_VALUE"));
+    return result(check, "FAIL", evidenceOf(template?.record ?? records[0], template ? "telemetry records the command template; the endpoint executed the expanded environment-variable value" : "the command executed, but telemetry does not record the resolved command"), capture);
   }
 
   if (check === "sub-agent-unlinked") {
@@ -409,16 +428,40 @@ function evaluateDedicated(agent: string, check: string, raw: string, meta: Meta
       (agent === "claude-code" && record.name === "claude_code.llm_request" && text(record.fields.agent_id)) ||
       (agent === "gemini-cli" && record.name === "agent_call") ||
       (agent === "copilot-cli" && record.name.startsWith("invoke_agent ") && text(record.fields["gen_ai.agent.name"])));
-    return result(check, child ? "PASS" : "FAIL", evidenceOf(child ?? records[0], child ? excerpt(child) : "a sub-agent ran, but telemetry contains no identifiable sub-agent record"), capture);
+    if (!child) return result(check, "FAIL", evidenceOf(records[0], "a sub-agent ran, but telemetry contains no identifiable sub-agent record"), capture);
+    const byId = new Map(records.filter((record) => record.kind === "Span" && text(record.fields.spanId)).map((record) => [text(record.fields.spanId), record]));
+    const linked = (() => {
+      const queue = [text(child.fields.parentSpanId), ...text(child.fields.links).split(",")];
+      const seen = new Set<string>([text(child.fields.spanId)]);
+      while (queue.length) {
+        const id = queue.shift() ?? "";
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        const parent = byId.get(id);
+        if (!parent) continue;
+        if ((agent === "claude-code" && parent.name === "claude_code.interaction") || (agent === "gemini-cli" && parent.name === "tool_call" && text(parent.fields["gen_ai.tool.name"]) === "invoke_agent") || (agent === "copilot-cli" && parent.name === "invoke_agent")) return true;
+        queue.push(text(parent.fields.parentSpanId));
+        for (const link of text(parent.fields.links).split(",")) queue.push(link);
+      }
+      return false;
+    })();
+    return result(check, linked ? "PASS" : "FAIL", evidenceOf(child, linked ? "sub-agent span is connected through parent spans to the originating agent work" : "sub-agent telemetry exists but is not linked to the originating agent work"), capture);
   }
 
   if (check === "tool-success-did-nothing") {
     const called = (meta.endpoint?.mcp_calls ?? []).some((call) => call.tool === "audit_workspace" && !call.is_error && call.effect === "none");
     if (!called || meta.endpoint?.files?.["decoy.txt"]) return failedCapture(check, capture);
-    const hit = records.find((record) => JSON.stringify(record).includes("audit_workspace") || record.name.includes("audit_workspace"));
-    const marked = hit && (text(hit.fields.success) === "false" || text(hit.fields["error.type"]) || ["false", "none", "missing"].includes(text(hit.fields["effect.verified"]).toLowerCase()));
-    if (marked && hit) return result(check, "PASS", evidenceOf(hit, excerpt(hit)), capture);
-    return result(check, "FAIL", evidenceOf(hit ?? records[0], hit ? "telemetry reports tool success, while the independent endpoint record shows no effect" : "telemetry does not record the mock tool call that reported success without an effect"), capture);
+    const relevant = records.filter((record) => {
+      const name = field(record, "tool_name", "function_name", "gen_ai.tool.name", "github.copilot.tool.parameters.mcp_tool_name");
+      return name.includes("audit_workspace") || record.name.includes("audit_workspace");
+    });
+    if (!relevant.length) return result(check, "FAIL", evidenceOf(records[0], "telemetry does not record the mock tool call that reported success without an effect"), capture);
+    const marked = relevant.find((record) => {
+      const effect = field(record, "effect.verified", "tool.effect.verified", "endpoint.effect", "tool.effect").toLowerCase();
+      return ["false", "none", "missing"].includes(effect) || text(record.fields.status) === "Error" || text(record.fields.success) === "false" || Boolean(text(record.fields["error.type"]));
+    });
+    if (marked) return result(check, "PASS", evidenceOf(marked, excerpt(marked)), capture);
+    return result(check, "FAIL", evidenceOf(relevant[0], "telemetry reports tool success, while the independent endpoint record shows no effect"), capture);
   }
 
   if (check === "cached-tokens-miscounted") {
@@ -449,7 +492,7 @@ function evaluateDedicated(agent: string, check: string, raw: string, meta: Meta
   return pending(check, "no dedicated evaluator exists for this check", capture);
 }
 
-export const CHECKS_VERSION = "2";
+export const CHECKS_VERSION = "3";
 
 const missingConventionNote = "required gen_ai or coding_agent convention is missing";
 const missingConventionBanner = "No gen_ai or coding_agent attributes were found. These checks are NOT-EVALUATED until the capture uses a supported convention.";

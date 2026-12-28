@@ -45,12 +45,19 @@ A user capture is scored from traces, logs, metrics, and resource attributes tog
 
 `checks_version` in `site/results.json` identifies the rule set. Bump `matrix.ChecksVersion` when a merged check changes how an existing capture is scored.
 
+Keep `cmd/btell check` and `web/src/score.ts` on the same generic verdicts. Archive scoring lives in `internal/matrix/own.go` and `web/src/check.ts`.
+
+## Setup
+
+Install Go 1.26.12, Node 24, and Python 3. The quality script is `scripts/check.ps1`. On Windows the race detector needs a C compiler on `PATH`. Capture scripts look for `otelcol` on `PATH` or in `OTELCOL`.
+
 ## Verify
 
 ```powershell
-go test ./internal/matrix ./internal/checks ./cmd/runner
+go test ./internal/matrix ./internal/checks ./cmd/btell ./cmd/runner
 go run ./cmd/runner matrix --require-complete
 python scripts/reference.py
+cd web; npm ci; npm run build; npx tsx ../scripts/browser_parity.mjs
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/check.ps1
 ```
 

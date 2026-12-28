@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"sync"
 
-	"telemetrymatrix/internal/scenario"
+	"github.com/ParthKadam11/Btell/internal/scenario"
 )
 
 // ResponsesServer is a stateful OpenAI Responses-compatible HTTP handler.

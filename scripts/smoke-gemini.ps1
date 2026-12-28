@@ -3,8 +3,16 @@ param([switch]$EmitterOff)
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot\..
 
-$gemini = "C:\Users\swati\AppData\Local\Temp\caddy\opencode\clis-gemini\node_modules\.bin\gemini.cmd"
-if (-not (Test-Path $gemini)) { throw "gemini CLI not found at $gemini" }
+$gemini = $env:BTELL_GEMINI
+if (-not $gemini) {
+    $found = Get-Command gemini -ErrorAction SilentlyContinue
+    if ($found) { $gemini = $found.Source }
+}
+if (-not $gemini) {
+    $legacy = "C:\Users\swati\AppData\Local\Temp\caddy\opencode\clis-gemini\node_modules\.bin\gemini.cmd"
+    if (Test-Path $legacy) { $gemini = $legacy }
+}
+if (-not $gemini -or -not (Test-Path $gemini)) { throw "gemini CLI not found. Install it, put it on PATH, or set BTELL_GEMINI." }
 
 $runner = Join-Path $env:TEMP "telemetry-matrix-runner.exe"
 go build -o $runner ./cmd/runner
@@ -32,7 +40,16 @@ if ($EmitterOff) {
     [System.IO.File]::WriteAllText($collectorConfig, $collectorText, (New-Object System.Text.UTF8Encoding $false))
 }
 
-$otelcol = "C:\Users\swati\AppData\Local\Temp\caddy\opencode\otelcol\otelcol.exe"
+$otelcol = $env:OTELCOL
+if (-not $otelcol) {
+    $found = Get-Command otelcol -ErrorAction SilentlyContinue
+    if ($found) { $otelcol = $found.Source }
+}
+if (-not $otelcol) {
+    $legacy = "C:\Users\swati\AppData\Local\Temp\caddy\opencode\otelcol\otelcol.exe"
+    if (Test-Path $legacy) { $otelcol = $legacy }
+}
+if (-not $otelcol -or -not (Test-Path $otelcol)) { throw "otelcol not found. Install the collector or set OTELCOL to its path." }
 $otelcolProcess = Start-Process -FilePath $otelcol -ArgumentList @("--config", $collectorConfig) -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 1
 

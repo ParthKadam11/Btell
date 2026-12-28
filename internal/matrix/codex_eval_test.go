@@ -4,7 +4,7 @@ import (
 	"maps"
 	"testing"
 
-	"telemetrymatrix/internal/matrix"
+	"github.com/ParthKadam11/Btell/internal/matrix"
 )
 
 const (

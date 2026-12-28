@@ -95,6 +95,7 @@ export default function Drop() {
     const files = [...list];
     try {
       if (files.length === 1 && files[0].name.toLowerCase().endsWith(".zip")) {
+        if (files[0].size > 20 * 1024 * 1024) throw new Error("Choose a file smaller than 20 MB.");
         const unpacked = await unzip(await files[0].arrayBuffer());
         await run(unpacked.map((file) => ({ path: file.path, text: decodeBytes(file.bytes) })), files[0].name);
         return;

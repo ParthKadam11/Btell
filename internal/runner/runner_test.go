@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"testing"
 
-	"telemetrymatrix/internal/runner"
+	"github.com/ParthKadam11/Btell/internal/runner"
 )
 
 func TestStartServers(t *testing.T) {
