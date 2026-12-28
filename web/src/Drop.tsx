@@ -4,8 +4,9 @@ import { checkCommand, detectedLabel, evaluateReport } from "./check";
 import type { OwnReport } from "./check";
 import { categories, VerdictBadge } from "./shared";
 import { checkTitle } from "./guide";
-import { SiteHeader } from "./SiteHeader";
+import { Page, PageIntro } from "./Page";
 import type { OwnFile } from "./types";
+import { Button } from "./ui";
 import { unzip } from "./unzip";
 
 const matrixPath = `${import.meta.env.BASE_URL}matrix`;
@@ -128,17 +129,10 @@ export default function Drop() {
   })), [results]);
 
   return (
-    <div className="app-shell">
-      <a className="skip-link" href="#main" onClick={(event) => {
-        event.preventDefault();
-        document.getElementById("main")?.focus();
-      }}>Skip to main content</a>
-      <SiteHeader current="home" />
-      <main id="main" className="container page-main drop-main" tabIndex={-1}>
-        <section className="page-intro">
-          <h1>Test your harness</h1>
-          <p>Drop an OpenTelemetry capture from any coding agent. Btell runs the 13 checks in your browser and names the record that decided each one.</p>
-        </section>
+    <Page current="home">
+      <PageIntro title="Test your harness">
+        Drop an OpenTelemetry capture from any coding agent. Btell runs the 13 checks in your browser and names the record that decided each one.
+      </PageIntro>
         <label
           className={`drop-zone${dragging ? " drop-zone-active" : ""}`}
           onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
@@ -164,7 +158,7 @@ export default function Drop() {
             event.target.value = "";
           }} />
         </label>
-        <div className="drop-actions">
+        <div className="page-actions">
           <label className="button">
             Choose a folder
             <input className="sr-only" type="file" multiple {...{ webkitdirectory: "", directory: "" }} onChange={(event) => {
@@ -172,7 +166,7 @@ export default function Drop() {
               event.target.value = "";
             }} />
           </label>
-          <button type="button" className="button" onClick={() => { void loadExample(); }}>Try the Codex CLI example</button>
+          <Button onClick={() => { void loadExample(); }}>Try the Codex CLI example</Button>
         </div>
         {!results && (
           <ol className="drop-steps">
@@ -224,10 +218,10 @@ export default function Drop() {
                     <p>{row.fix}</p>
                     <div className="report-command">
                       <code dir="ltr">{checkCommand(label.endsWith(".json") ? label : "otlp.json", row.check)}</code>
-                      <button type="button" className="button button-small" onClick={() => {
+                      <Button size="small" onClick={() => {
                         const command = checkCommand(label.endsWith(".json") ? label : "otlp.json", row.check);
                         void navigator.clipboard.writeText(command).then(() => setCopied(row.check));
-                      }}>{copied === row.check ? "Copied" : "Copy command"}</button>
+                      }}>{copied === row.check ? "Copied" : "Copy command"}</Button>
                     </div>
                   </article>
                 ))}
@@ -238,7 +232,6 @@ export default function Drop() {
             </p>
           </section>
         )}
-      </main>
-    </div>
+    </Page>
   );
 }

@@ -9,13 +9,14 @@ import type { Panel } from "./Panels";
 import { fieldSummary, keyOf } from "./reference";
 import type { Reference } from "./reference";
 import { Details } from "./Details";
-import { SiteHeader } from "./SiteHeader";
+import { Page, PageIntro } from "./Page";
 import { finding } from "./capture";
 import { agentName, checkTitle, downloadRows, guides } from "./guide";
 import {
   allVerdicts, categories, groupChecks, rowKey, VerdictBadge, verdictLabels,
 } from "./shared";
 import type { MatrixRow, Verdict } from "./types";
+import { Button, CheckBox, ExclusiveToggleGroup, IconButton, SelectField, TextInput } from "./ui";
 
 const repository = "https://github.com/ParthKadam11/Btell";
 
@@ -160,7 +161,7 @@ function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey || selected) return;
       const target = event.target;
-      if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, select, [role='menu']"))) return;
+      if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, select, [role='menu'], [role='combobox'], [role='listbox']"))) return;
       event.preventDefault();
       searchRef.current?.focus();
     };
@@ -279,19 +280,10 @@ function App() {
   ];
 
   return (
-    <div className="app-shell">
-      <a className="skip-link" href="#main" onClick={(event) => {
-        event.preventDefault();
-        document.getElementById("main")?.focus();
-      }}>Skip to main content</a>
-
-      <SiteHeader current="matrix" />
-
-      <main id="main" className="container page-main" tabIndex={-1}>
-        <section className="page-intro">
-          <h1>What we found on the four biggest agents</h1>
-          <p>Each result names the record, attribute, and count that decided it. Select a result for the captured fields.</p>
-        </section>
+    <Page current="matrix">
+      <PageIntro title="What we found on the four biggest agents">
+        Each result names the record, attribute, and count that decided it. Select a result for the captured fields.
+      </PageIntro>
         {loading && (
           <div className="loading-state" role="status">
             <span className="sr-only">Loading results…</span>
@@ -303,7 +295,7 @@ function App() {
           <section className="state-panel error-state" role="alert">
             <h2>Couldn’t load the results</h2>
             <p>Check your connection and try again. {error}</p>
-            <button type="button" className="button button-primary" onClick={() => setAttempt((value) => value + 1)}>Try again</button>
+            <Button variant="primary" onClick={() => setAttempt((value) => value + 1)}>Try again</Button>
           </section>
         )}
 
@@ -317,35 +309,38 @@ function App() {
         {ready && rows.length > 0 && (
           <div className="reference-layout">
             <div className="mobile-category">
-              <label className="sr-only" htmlFor="category-filter">Category</label>
-              <select id="category-filter" className="agent-select" value={category} onChange={(event) => setCategory(event.target.value)}>
-                <option value="all">All checks</option>
-                {availableCategories.map((group) => <option key={group.title} value={group.title}>{group.title}</option>)}
-              </select>
+              <SelectField
+                id="category-filter"
+                label="Category"
+                value={category}
+                onChange={setCategory}
+                options={[{ value: "all", label: "All checks" }, ...availableCategories.map((group) => ({ value: group.title, label: group.title }))]}
+              />
             </div>
-            <div className="page-tools">
-              <nav className="category-nav" aria-label="Check categories">
-                <button type="button" aria-pressed={category === "all"} onClick={() => setCategory("all")}>
-                  <span>All checks</span><span className="numeric">{new Set(rows.map((row) => row.check)).size}</span>
-                </button>
-                {availableCategories.map((group) => (
-                  <button type="button" key={group.title} aria-pressed={category === group.title} onClick={() => setCategory(group.title)}>
-                    <span>{group.title}</span><span className="numeric">{group.checks.length}</span>
-                  </button>
-                ))}
-              </nav>
-              <div className="secondary-nav">
-                <button type="button" className="text-button" onClick={() => setPanel("fields")}>Compare recorded fields</button>
-                <button type="button" className="text-button" onClick={() => setPanel("history")}>Test history</button>
-                <button type="button" className="text-button" onClick={() => setPanel("coverage")}>Supported agents</button>
-              </div>
+            <ExclusiveToggleGroup
+              className="category-nav"
+              label="Check categories"
+              value={category}
+              onChange={setCategory}
+              options={[
+                { value: "all", label: <><span>All checks</span><span className="numeric">{new Set(rows.map((row) => row.check)).size}</span></> },
+                ...availableCategories.map((group) => ({
+                  value: group.title,
+                  label: <><span>{group.title}</span><span className="numeric">{group.checks.length}</span></>,
+                })),
+              ]}
+            />
+            <div className="page-actions">
+              <Button onClick={() => setPanel("fields")}>Compare recorded fields</Button>
+              <Button onClick={() => setPanel("history")}>Test history</Button>
+              <Button onClick={() => setPanel("coverage")}>Supported agents</Button>
             </div>
             <section className="results-section" id="results" aria-label="Telemetry results">
               <div className="toolbar" role="search" aria-label="Filter results">
                 <div className="search-field">
                   <Search size={17} aria-hidden="true" />
                   <label className="sr-only" htmlFor="result-search">Search results</label>
-                  <input
+                  <TextInput
                     ref={searchRef}
                     id="result-search"
                     type="search"
@@ -361,22 +356,24 @@ function App() {
                     aria-keyshortcuts="/"
                   />
                   {query && (
-                    <button type="button" className="clear-search" aria-label="Clear search" onClick={() => { setQuery(""); searchRef.current?.focus(); }}>
+                    <IconButton className="clear-search" aria-label="Clear search" onClick={() => { setQuery(""); searchRef.current?.focus(); }}>
                       <X size={15} aria-hidden="true" />
-                    </button>
+                    </IconButton>
                   )}
                 </div>
-                <label className="sr-only" htmlFor="agent-filter">Agent</label>
-                <select id="agent-filter" className="agent-select" value={agent} onChange={(event) => setAgent(event.target.value)}>
-                  <option value="all">All agents</option>
-                  {agents.map((name) => <option key={name} value={name}>{agentName(name)}</option>)}
-                </select>
+                <SelectField
+                  id="agent-filter"
+                  label="Agent"
+                  value={agent}
+                  onChange={setAgent}
+                  options={[{ value: "all", label: "All agents" }, ...agents.map((name) => ({ value: name, label: agentName(name) }))]}
+                />
                 <Menu.Root>
                   <Menu.Trigger className="button export-button" disabled={filtered.length === 0}>
                     <Download size={16} aria-hidden="true" />Export
                   </Menu.Trigger>
                   <Menu.Portal>
-                    <Menu.Positioner className="menu-positioner" sideOffset={6} align="end">
+                    <Menu.Positioner className="menu-positioner" sideOffset={6} align="start">
                       <Menu.Popup className="menu">
                         <Menu.Item className="menu-item" onClick={() => downloadRows(ordered, "csv")}>Download CSV</Menu.Item>
                         <Menu.Item className="menu-item" onClick={() => downloadRows(ordered, "json")}>Download JSON</Menu.Item>
@@ -386,51 +383,58 @@ function App() {
                 </Menu.Root>
               </div>
 
-              <div className="results-subtoolbar">
-                <div className="filter-group" role="group" aria-label="Filter by result">
-                  {filterOptions.map((option) => {
-                    const count = option === "all" ? scoped.length : scoped.filter((row) => row.verdict === option).length;
-                    const label = option === "all" ? "All" : option === "FAIL" ? "Gaps" : verdictLabels[option];
-                    return (
-                      <button type="button" key={option} className="filter-button" aria-pressed={verdict === option} onClick={() => setVerdict(option)}>
-                        {label}<span className="filter-count numeric">{count}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="view-actions">
-                  {hasFilters && <button type="button" className="text-button" onClick={clearFilters}>Clear filters</button>}
-                  <button type="button" className="text-button" onClick={() => {
-                    const url = new URL(window.location.href);
-                    url.searchParams.set("required", mandatory.join(","));
-                    url.hash = "";
-                    navigator.clipboard.writeText(url.toString()).then(
-                      () => setShareStatus("Link to these filters copied."),
-                      () => { window.history.replaceState(null, "", url); setShareStatus("Copy the address from your browser."); },
-                    );
-                  }}>Copy link to this view</button>
-                  <div className="segmented" role="group" aria-label="Display view">
-                    <button type="button" aria-label="Matrix" title="Matrix" aria-pressed={view === "compare"} onClick={() => setView("compare")}>
-                      <Columns3 size={16} aria-hidden="true" />
-                    </button>
-                    <button type="button" aria-label="List" title="List" aria-pressed={view === "list"} onClick={() => setView("list")}>
-                      <List size={17} aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
+              <ExclusiveToggleGroup
+                className="filter-group"
+                label="Filter by result"
+                value={verdict}
+                onChange={setVerdict}
+                options={filterOptions.map((option) => {
+                  const count = option === "all" ? scoped.length : scoped.filter((row) => row.verdict === option).length;
+                  const label = option === "all" ? "All" : option === "FAIL" ? "Gaps" : verdictLabels[option];
+                  return { value: option, label: <>{label}<span className="filter-count numeric">{count}</span></> };
+                })}
+                itemClassName="filter-button"
+              />
+              <div className="page-actions">
+                {hasFilters && <Button onClick={clearFilters}>Clear filters</Button>}
+                <Button onClick={() => {
+                  const url = new URL(window.location.href);
+                  url.searchParams.set("required", mandatory.join(","));
+                  url.hash = "";
+                  navigator.clipboard.writeText(url.toString()).then(
+                    () => setShareStatus("Link to these filters copied."),
+                    () => { window.history.replaceState(null, "", url); setShareStatus("Copy the address from your browser."); },
+                  );
+                }}>Copy link to this view</Button>
+                <ExclusiveToggleGroup
+                  className="segmented"
+                  label="Display view"
+                  value={view}
+                  onChange={setView}
+                  options={[
+                    { value: "compare", label: <Columns3 size={16} aria-hidden="true" />, ariaLabel: "Matrix", title: "Matrix" },
+                    { value: "list", label: <List size={17} aria-hidden="true" />, ariaLabel: "List", title: "List" },
+                  ]}
+                />
               </div>
 
               <div className="scope-toolbar">
-                <label className="sr-only" htmlFor="scope-filter">Compare checks</label>
-                <select id="scope-filter" className="agent-select compact-select" value={scope} onChange={(event) => setScope(event.target.value as Scope)}>
-                  <option value="all">Show all checks</option>
-                  <option value="different">Differences between agents</option>
-                  <option value="shared">Checks all agents failed</option>
-                  <option value="mandatory">Required checks only</option>
-                </select>
-                <button type="button" className="button button-small" onClick={() => setPanel("mandatory")}>
+                <SelectField
+                  id="scope-filter"
+                  label="Compare checks"
+                  className="compact-select"
+                  value={scope}
+                  onChange={(value) => setScope(value as Scope)}
+                  options={[
+                    { value: "all", label: "Show all checks" },
+                    { value: "different", label: "Differences between agents" },
+                    { value: "shared", label: "Checks all agents failed" },
+                    { value: "mandatory", label: "Required checks only" },
+                  ]}
+                />
+                <Button onClick={() => setPanel("mandatory")}>
                   Choose required checks{mandatory.length ? ` (${mandatory.length})` : ""}
-                </button>
+                </Button>
                 <span className="small-note" role="status">{shareStatus}</span>
               </div>
               <p className="results-explanation">
@@ -447,7 +451,7 @@ function App() {
                   <p>{scope === "mandatory" && mandatory.length === 0
                     ? "Choose the checks your team requires, or clear the filters to see all results."
                     : "Try a different search or clear the filters to see all results."}</p>
-                  <button type="button" className="button" onClick={clearFilters}>Clear filters</button>
+                  <Button onClick={clearFilters}>Clear filters</Button>
                 </div>
               ) : view === "compare" ? (
                 <div className="comparison-container">
@@ -483,8 +487,8 @@ function App() {
                           <tr key={check} className="check-row">
                             <th scope="row" className="check-column">
                               <div className="check-label">
-                                <input type="checkbox" checked={mandatory.includes(check)} onChange={() => toggleMandatory(check)}
-                                  aria-label={`Mark as required: ${checkTitle(check)}`} title="Mark as required" />
+                                <CheckBox checked={mandatory.includes(check)} onCheckedChange={() => toggleMandatory(check)}
+                                  label={`Mark as required: ${checkTitle(check)}`} />
                                 <div>
                                   {checkTitle(check)}
                                   {sharedGaps.has(check) && <span className="check-note">All agents failed</span>}
@@ -522,11 +526,10 @@ function App() {
                         <ul>
                           {group.checks.map((check) => (
                             <li key={check}>
-                              <h3><label className="check-option">
-                                <input type="checkbox" checked={mandatory.includes(check)} onChange={() => toggleMandatory(check)}
-                                  aria-label={`Mark as required: ${checkTitle(check)}`} />
+                              <h3><CheckBox checked={mandatory.includes(check)} onCheckedChange={() => toggleMandatory(check)}
+                                label={`Mark as required: ${checkTitle(check)}`}>
                                 {checkTitle(check)}
-                              </label></h3>
+                              </CheckBox></h3>
                               <div className={visibleAgents.length === 1 ? "mobile-results single" : "mobile-results"}>
                                 {visibleAgents.map((name) => {
                                   const row = filtered.find((item) => item.agent === name && item.check === check);
@@ -579,8 +582,6 @@ function App() {
             </section>
           </div>
         )}
-      </main>
-
       <Panels panel={panel} onClose={() => setPanel(null)} rows={rows} agents={agents} reference={reference}
         mandatory={mandatory} setMandatory={updateMandatory}
         onOpen={(row, id) => openSnapshot(row, id ?? reference?.current[keyOf(row)]?.id ?? null)} />
@@ -588,7 +589,7 @@ function App() {
         reference={reference} snapshotId={snapshotId} mandatory={mandatory}
         onToggleMandatory={toggleMandatory} onSnapshot={openSnapshot}
         returnFocus={returnFocus} onSelect={openRow} onClose={closeRow} />
-    </div>
+    </Page>
   );
 }
 

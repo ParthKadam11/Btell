@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import type { Detail } from "./reference";
 import type { MatrixRow } from "./types";
+import { Button, SelectField, TextInput } from "./ui";
 
 type Option = { label: string; description: string; choices?: string[] };
 
@@ -188,14 +189,13 @@ export function Configuration({ row, detail }: { row: MatrixRow; detail: Detail 
                 <label htmlFor={fieldId}>{option?.label ?? key}</label>
                 <code>{key}</code>
                 {key === "policy" || key === "permissions" ? (
-                  <input id={fieldId} value={values[key]} readOnly aria-describedby={`${fieldId}-help`} />
+                  <TextInput id={fieldId} value={values[key]} readOnly aria-describedby={`${fieldId}-help`} />
                 ) : choices ? (
-                  <select id={fieldId} value={values[key]} onChange={(event) => update(key, event.target.value)}
-                    aria-describedby={`${fieldId}-help`}>
-                    {choices.map((choice) => <option key={choice} value={choice}>{choice}</option>)}
-                  </select>
+                  <SelectField id={fieldId} label={option?.label ?? key} value={values[key]}
+                    onChange={(value) => update(key, value)}
+                    options={choices.map((choice) => ({ value: choice, label: choice }))} />
                 ) : (
-                  <input id={fieldId} value={values[key]} onChange={(event) => update(key, event.target.value)}
+                  <TextInput id={fieldId} value={values[key]} onChange={(event) => update(key, event.target.value)}
                     aria-describedby={`${fieldId}-help`} />
                 )}
                 <span id={`${fieldId}-help`} className="small-note">
@@ -210,7 +210,7 @@ export function Configuration({ row, detail }: { row: MatrixRow; detail: Detail 
               <label htmlFor={`${id}-endpoint`}>Collector address</label>
               <code>{row.agent === "claude-code" ? "OTEL_EXPORTER_OTLP_ENDPOINT"
                 : row.agent === "gemini-cli" ? "GEMINI_TELEMETRY_OTLP_ENDPOINT" : "otel endpoint"}</code>
-              <input id={`${id}-endpoint`} type="url" value={endpoint} aria-invalid={Boolean(error)}
+              <TextInput id={`${id}-endpoint`} type="url" value={endpoint} aria-invalid={Boolean(error)}
                 aria-describedby={`${id}-endpoint-help`}
                 onChange={(event) => { setEndpoint(event.target.value); setManual(null); setStatus(""); }} />
               <span id={`${id}-endpoint-help`} className={error ? "config-error" : "small-note"}>
@@ -242,9 +242,9 @@ export function Configuration({ row, detail }: { row: MatrixRow; detail: Detail 
         {" "}Published test results remain unchanged.
       </p>
       <div className="config-actions">
-        <button type="button" className="button button-small button-primary" disabled={Boolean(error) && manual === null} onClick={() => void copy()}>Copy configuration</button>
-        <button type="button" className="button button-small" disabled={Boolean(error) && manual === null}
-          onClick={() => { downloadFile(filename, output); setStatus(`Downloaded ${filename}.`); }}>Download configuration</button>
+        <Button size="small" variant="primary" disabled={Boolean(error) && manual === null} onClick={() => void copy()}>Copy configuration</Button>
+        <Button size="small" disabled={Boolean(error) && manual === null}
+          onClick={() => { downloadFile(filename, output); setStatus(`Downloaded ${filename}.`); }}>Download configuration</Button>
       </div>
 
       <details className="reproduce">
@@ -255,10 +255,10 @@ export function Configuration({ row, detail }: { row: MatrixRow; detail: Detail 
           {testScenario !== scenario && ` This will run the sub-agent test because the original ${scenario === "emitter-off" ? "disabled-telemetry" : "basic"} test uses a separate script.`}
           {manual !== null && " Direct edits to the configuration text are excluded from this test file."}
         </p>
-        <button type="button" className="button button-small" onClick={() => {
+        <Button size="small" onClick={() => {
           downloadFile(testFile, JSON.stringify({ agent: row.agent, scenario: testScenario, settings: values }, null, 2) + "\n");
           setStatus(`Downloaded ${testFile}.`);
-        }}>Download test settings</button>
+        }}>Download test settings</Button>
         <pre className="config-command" dir="ltr"><code>{`python scripts/capture.py --config ${testFile}`}</code></pre>
       </details>
       <p className="small-note config-status" role="status">{status}</p>
@@ -278,18 +278,18 @@ export function CollectorEditor({ initial }: { initial: string }) {
       <textarea id={id} className="config-code" dir="ltr" spellCheck={false} rows={14}
         value={value} onChange={(event) => { setValue(event.target.value); setStatus(""); }} />
       <div className="config-actions">
-        <button type="button" className="button button-small" onClick={async () => {
+        <Button size="small" onClick={async () => {
           try {
             await navigator.clipboard.writeText(value);
             setStatus("Collector configuration copied.");
           } catch {
             setStatus("Couldn’t copy automatically. Select the configuration and copy it manually.");
           }
-        }}>Copy collector configuration</button>
-        <button type="button" className="button button-small" onClick={() => {
+        }}>Copy collector configuration</Button>
+        <Button size="small" onClick={() => {
           downloadFile("btell-collector.yaml", value);
           setStatus("Downloaded btell-collector.yaml.");
-        }}>Download collector configuration</button>
+        }}>Download collector configuration</Button>
         {value !== initial && <button type="button" className="text-button" onClick={() => { setValue(initial); setStatus(""); }}>Reset collector configuration</button>}
       </div>
       <p className="small-note" role="status">{status}</p>

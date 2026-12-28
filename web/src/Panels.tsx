@@ -11,6 +11,7 @@ import {
 import type { Reference } from "./reference";
 import { categories, VerdictBadge } from "./shared";
 import type { MatrixRow } from "./types";
+import { Button, CheckBox, SelectField, TextInput } from "./ui";
 
 export type Panel = "mandatory" | "fields" | "history" | "coverage" | null;
 
@@ -70,10 +71,10 @@ function Mandatory({ rows, mandatory, setMandatory, onClose }: Props) {
       <p className="muted">Select the checks your team needs. Each agent's column will show how many of those checks it passed.</p>
       <div className="panel-actions">
         {Object.values(presets).map((preset) => (
-          <button type="button" className="button button-small" key={preset.label}
+          <Button size="small" key={preset.label}
             onClick={() => setMandatory(preset.checks.filter((check) => checks.includes(check)))}>
             {preset.label}
-          </button>
+          </Button>
         ))}
         <button type="button" className="text-button" onClick={() => setMandatory([])}>Clear selection</button>
       </div>
@@ -81,12 +82,11 @@ function Mandatory({ rows, mandatory, setMandatory, onClose }: Props) {
         <fieldset className="mandatory-group" key={category.title}>
           <legend>{category.title}</legend>
           {category.checks.filter((check) => checks.includes(check)).map((check) => (
-            <label className="check-option" key={check}>
-              <input type="checkbox" checked={mandatory.includes(check)}
-                onChange={(event) => setMandatory(event.target.checked
-                  ? [...mandatory, check] : mandatory.filter((item) => item !== check))} />
+            <CheckBox key={check} checked={mandatory.includes(check)} label={checkTitle(check)}
+              onCheckedChange={(checked) => setMandatory(checked
+                ? [...mandatory, check] : mandatory.filter((item) => item !== check))}>
               {checkTitle(check)}
-            </label>
+            </CheckBox>
           ))}
         </fieldset>
       ))}
@@ -94,15 +94,14 @@ function Mandatory({ rows, mandatory, setMandatory, onClose }: Props) {
         <fieldset className="mandatory-group">
           <legend>Other checks</legend>
           {checks.filter((check) => !priorities[check]).map((check) => (
-            <label className="check-option" key={check}>
-              <input type="checkbox" checked={mandatory.includes(check)}
-                onChange={(event) => setMandatory(event.target.checked ? [...mandatory, check] : mandatory.filter((item) => item !== check))} />
+            <CheckBox key={check} checked={mandatory.includes(check)} label={checkTitle(check)}
+              onCheckedChange={(checked) => setMandatory(checked ? [...mandatory, check] : mandatory.filter((item) => item !== check))}>
               {checkTitle(check)}
-            </label>
+            </CheckBox>
           ))}
         </fieldset>
       )}
-      <div><button type="button" className="button button-primary" onClick={onClose}>Done</button></div>
+      <div><Button variant="primary" onClick={onClose}>Done</Button></div>
     </>
   );
 }
@@ -138,9 +137,9 @@ function Fields({ rows, agents, reference, onOpen }: Props) {
       <p className="muted">Each agent uses its own names for recorded data. Compare those names here, or select an entry to see the recorded values.</p>
       <div className="panel-actions">
         <label className="sr-only" htmlFor="mapping-search">Search recorded fields</label>
-        <input id="mapping-search" className="panel-input" type="search" placeholder="Search fields"
+        <TextInput id="mapping-search" className="panel-input" type="search" placeholder="Search fields"
           value={query} onChange={(event) => setQuery(event.target.value)} />
-        <button type="button" className="button" onClick={exportMapping}><Download size={16} aria-hidden="true" />Export JSON</button>
+        <Button onClick={exportMapping}><Download size={16} aria-hidden="true" />Export JSON</Button>
       </div>
       <div className="table-scroll">
         <table className="data-table mapping-table">
@@ -213,15 +212,16 @@ function History({ rows, agents, reference, onOpen }: Props) {
         })}
       </div>
       <div className="panel-actions">
-        <label className="sr-only" htmlFor="history-agent">Agent</label>
-        <select id="history-agent" className="agent-select" value={agent} onChange={(event) => setAgent(event.target.value)}>
-          <option value="all">All agents</option>
-          {agents.map((name) => <option key={name} value={name}>{agentName(name)}</option>)}
-        </select>
-        <label className="check-option">
-          <input type="checkbox" checked={changesOnly} onChange={(event) => setChangesOnly(event.target.checked)} />
+        <SelectField
+          id="history-agent"
+          label="Agent"
+          value={agent}
+          onChange={setAgent}
+          options={[{ value: "all", label: "All agents" }, ...agents.map((name) => ({ value: name, label: agentName(name) }))]}
+        />
+        <CheckBox checked={changesOnly} onCheckedChange={setChangesOnly} label="Updated results only">
           Updated results only
-        </label>
+        </CheckBox>
       </div>
       {visible.length ? (
         <div className="table-scroll">
@@ -283,9 +283,9 @@ function ReleaseCheck({ rows, agents }: { rows: MatrixRow[]; agents: string[] })
 
   return (
     <div className="panel-section">
-      <div><button type="button" className="button button-small" disabled={loading} onClick={() => void check()}>
+      <div><Button size="small" disabled={loading} onClick={() => void check()}>
         {loading ? "Checking releases…" : "Check for newer releases"}
-      </button></div>
+      </Button></div>
       {releases && (
         <ul className="untested-list" aria-live="polite">
           {agents.map((agent) => {
@@ -399,9 +399,9 @@ function Coverage({ rows, agents, reference }: Props) {
           return `${agentName(agent)} ${version ?? ""}`.trim();
         }).join(" · ")}</p>
         <p className="muted">The collector configuration gives equivalent data from these agents a common set of field names.</p>
-        <div><button type="button" className="button button-small" onClick={exportCollector}>
+        <div><Button size="small" onClick={exportCollector}>
           <Download size={15} aria-hidden="true" />Download collector configuration
-        </button></div>
+        </Button></div>
       </section>
       <section className="panel-section">
         <h3>Agents not yet tested</h3>

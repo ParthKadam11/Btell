@@ -5,6 +5,7 @@ import {
 } from "./capture";
 import type { Capture, EvidenceRecord, TestMeta } from "./capture";
 import type { MatrixRow } from "./types";
+import { Button, TextInput } from "./ui";
 
 function Value({ value }: { value: unknown }) {
   const [expanded, setExpanded] = useState(false);
@@ -217,7 +218,7 @@ export function Evidence({ row, files }: { row: MatrixRow; files?: Record<string
       {metaError && (
         <div className="evidence-error" role="alert">
           <p>Couldn’t load the separate record of what happened during the test. Try again.</p>
-          <button type="button" className="button button-small" onClick={() => setAttempt((n) => n + 1)}>Try again</button>
+          <Button size="small" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>
         </div>
       )}
 
@@ -241,7 +242,7 @@ export function Evidence({ row, files }: { row: MatrixRow; files?: Record<string
       {error ? (
         <div className="evidence-error" role="alert">
           <p>Couldn’t load the capture. Check your connection and try again.</p>
-          <button type="button" className="button button-small" onClick={() => setAttempt((n) => n + 1)}>Try again</button>
+          <Button size="small" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>
         </div>
       ) : !capture ? (
         <div className="evidence-loading" role="status">Loading capture…</div>
@@ -284,7 +285,7 @@ export function Evidence({ row, files }: { row: MatrixRow; files?: Record<string
           {mode === "all" && (
             <div className="evidence-search">
               <label className="sr-only" htmlFor="evidence-search">Search captured telemetry</label>
-              <input id="evidence-search" type="search" placeholder="Search telemetry" value={query}
+              <TextInput id="evidence-search" type="search" placeholder="Search telemetry" value={query}
                 onChange={(event) => { setQuery(event.target.value); setLimit(8); }} />
             </div>
           )}
@@ -298,14 +299,14 @@ export function Evidence({ row, files }: { row: MatrixRow; files?: Record<string
             <div className="evidence-empty">
               <p>{query ? "No matching telemetry." : capture.records.length ? "No related records found." : "The capture is empty."}</p>
               {mode === "relevant" && capture.records.length > 0 && (
-                <button type="button" className="button button-small" onClick={() => setMode("all")}>Show all telemetry</button>
+                <Button size="small" onClick={() => setMode("all")}>Show all telemetry</Button>
               )}
             </div>
           )}
           {visible.length > limit && (
-            <button type="button" className="button show-more" onClick={() => setLimit((n) => n + 10)}>
+            <Button className="show-more" onClick={() => setLimit((n) => n + 10)}>
               Show more ({visible.length - limit} remaining)
-            </button>
+            </Button>
           )}
         </>
       )}

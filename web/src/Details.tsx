@@ -7,6 +7,7 @@ import { Evidence } from "./Evidence";
 import { fileUrl, finding, formatValue, requirements } from "./capture";
 import { agentName, checkTitle, guides } from "./guide";
 import { rowKey, VerdictBadge } from "./shared";
+import { Button, CheckBox, IconButton } from "./ui";
 import { collectorConfig, dateLabel, priorities, snapshotDetail } from "./reference";
 import type { ProofField, Reference } from "./reference";
 import type { MatrixRow } from "./types";
@@ -111,10 +112,10 @@ export function Details({
     return (
       <div className="code-block">
         <pre dir="ltr"><code>{text}</code></pre>
-        <button type="button" className="button button-small" onClick={() => void copy(kind, text, "Copied.")}>
+        <Button size="small" onClick={() => void copy(kind, text, "Copied.")}>
           {copyState?.kind === kind && copyState.ok ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
           {copyState?.kind === kind && copyState.ok ? "Copied" : "Copy"}
-        </button>
+        </Button>
       </div>
     );
   }
@@ -140,9 +141,9 @@ export function Details({
                   </div>
                   <div className="detail-controls">
                     {!unavailable && (
-                      <button type="button" className="icon-button" onClick={share} aria-label="Copy link to this saved result" title="Copy link to this saved result">
+                      <IconButton onClick={share} aria-label="Copy link to this saved result" title="Copy link to this saved result">
                         {copyState?.kind === "link" && copyState.ok ? <Check size={17} aria-hidden="true" /> : <Link2 size={17} aria-hidden="true" />}
-                      </button>
+                      </IconButton>
                     )}
                     <Dialog.Close ref={closeRef} className="icon-button" aria-label="Close result details">
                       <X size={19} aria-hidden="true" />
@@ -170,7 +171,7 @@ export function Details({
                     <div className="state-panel" role="alert">
                       <h2>This saved result is unavailable</h2>
                       <p>The link refers to a result that could not be found. Open the current result to see the latest test.</p>
-                      <button type="button" className="button button-primary" onClick={() => onSelect(current!)}>Open current result</button>
+                      <Button variant="primary" onClick={() => onSelect(current!)}>Open current result</Button>
                     </div>
                   ) : (
                     <>
@@ -233,7 +234,7 @@ export function Details({
                                   <div key={key}><dt dir="ltr">{key}</dt><dd dir="ltr">{value}</dd></div>
                                 ))}
                               </dl>
-                              <button type="button" className="button button-small" onClick={(event) => {
+                              <Button size="small" onClick={(event) => {
                                 const dialog = event.currentTarget.closest('[role="dialog"]');
                                 const section = dialog?.querySelector<HTMLElement>(".config-section");
                                 const body = bodyRef.current;
@@ -243,17 +244,16 @@ export function Details({
                                   body.scrollTop += section.getBoundingClientRect().top - body.getBoundingClientRect().top;
                                   section.focus({ preventScroll: true });
                                 }
-                              }}>Edit and export settings</button>
+                              }}>Edit and export settings</Button>
                               <p className="small-note">{detail.conditions.settings_source}.{" "}
                                 <a href={`https://github.com/ParthKadam11/Btell/blob/main/${detail.conditions.script}`} target="_blank" rel="noreferrer">View test script</a>
                               </p>
                               {detail.conditions.os_source.startsWith("Inferred") && <p className="small-note">The operating system was not recorded. Windows is shown because the test script runs on Windows.</p>}
                             </details>
                           )}
-                          <label className="check-option">
-                            <input type="checkbox" checked={mandatory.includes(row.check)} onChange={() => onToggleMandatory(row.check)} />
+                          <CheckBox checked={mandatory.includes(row.check)} onCheckedChange={() => onToggleMandatory(row.check)} label="Required by my team">
                             Required by my team
-                          </label>
+                          </CheckBox>
                           {history.length > 0 && (
                             <details className="reproduce">
                               <summary>Test history ({history.length})</summary>
@@ -278,11 +278,11 @@ export function Details({
                             <details className="reproduce">
                               <summary>Run this test again</summary>
                               <code className="command" dir="ltr">{row.reproduce}</code>
-                              <button type="button" className="button button-small"
+                              <Button size="small"
                                 onClick={() => void copy("command", row.reproduce ?? "", "Command copied.")}>
                                 {copyState?.kind === "command" && copyState.ok ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
                                 {copyState?.kind === "command" && copyState.ok ? "Copied" : "Copy command"}
-                              </button>
+                              </Button>
                             </details>
                           )}
                         </aside>
@@ -372,13 +372,13 @@ export function Details({
                   </div>
                   {index >= 0 && (
                     <div className="detail-navigation" role="group" aria-label="Browse results">
-                      <button type="button" className="icon-button" aria-label="Previous result" disabled={!previous} onClick={() => previous && onSelect(previous)}>
+                      <IconButton aria-label="Previous result" disabled={!previous} onClick={() => previous && onSelect(previous)}>
                         <ChevronLeft size={18} className="directional" aria-hidden="true" />
-                      </button>
+                      </IconButton>
                       <span className="numeric">{index + 1} / {navigation.length}</span>
-                      <button type="button" className="icon-button" aria-label="Next result" disabled={!next} onClick={() => next && onSelect(next)}>
+                      <IconButton aria-label="Next result" disabled={!next} onClick={() => next && onSelect(next)}>
                         <ChevronRight size={18} className="directional" aria-hidden="true" />
-                      </button>
+                      </IconButton>
                     </div>
                   )}
                 </footer>
