@@ -1,5 +1,9 @@
 name: Btell check
 description: Check an OpenTelemetry capture against the Btell rule set
+author: ParthKadam11
+branding:
+  icon: check-circle
+  color: blue
 inputs:
   capture:
     description: OTLP JSON file or directory of captures
