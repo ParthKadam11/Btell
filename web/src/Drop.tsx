@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, FileUp } from "lucide-react";
+import { FileUp } from "lucide-react";
 import { checkCommand, detectedLabel, evaluateReport } from "./check";
 import type { OwnReport } from "./check";
 import { categories, VerdictBadge } from "./shared";
@@ -134,8 +134,8 @@ export default function Drop() {
         document.getElementById("main")?.focus();
       }}>Skip to main content</a>
       <SiteHeader current="home" />
-      <main id="main" className="container drop-main" tabIndex={-1}>
-        <section className="drop-hero">
+      <main id="main" className="container page-main drop-main" tabIndex={-1}>
+        <section className="page-intro">
           <h1>Test your harness</h1>
           <p>Drop an OpenTelemetry capture from any coding agent. Btell runs the 13 checks in your browser and names the record that decided each one.</p>
         </section>
@@ -239,12 +239,6 @@ export default function Drop() {
           </section>
         )}
       </main>
-      <footer className="container footer">
-        <a href="https://github.com/ParthKadam11/Btell" target="_blank" rel="noreferrer">
-          Source code and test data<ArrowUpRight size={14} aria-hidden="true" />
-          <span className="sr-only"> (opens in a new tab)</span>
-        </a>
-      </footer>
     </div>
   );
 }

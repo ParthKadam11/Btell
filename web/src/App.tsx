@@ -6,7 +6,7 @@ import {
 import { loadMatrix, loadReference } from "./data";
 import { Panels } from "./Panels";
 import type { Panel } from "./Panels";
-import { dateLabel, fieldSummary, keyOf } from "./reference";
+import { fieldSummary, keyOf } from "./reference";
 import type { Reference } from "./reference";
 import { Details } from "./Details";
 import { SiteHeader } from "./SiteHeader";
@@ -70,7 +70,6 @@ function readMandatory() {
 function App() {
   const [initial] = useState(readFilters);
   const [rows, setRows] = useState<MatrixRow[]>([]);
-  const [checksVersion, setChecksVersion] = useState("");
   const [reference, setReference] = useState<Reference | null>(null);
   const [snapshotId, setSnapshotId] = useState<string | null>(hashSnapshot);
   const [panel, setPanel] = useState<Panel>(null);
@@ -98,7 +97,6 @@ function App() {
       if (cancelled) return;
       if (!Array.isArray(loaded.rows)) throw new Error("The results file has an unexpected format.");
       setRows(loaded.rows);
-      setChecksVersion(loaded.checks_version);
       setReference(details);
       setSnapshotId(hashSnapshot());
       const key = hashKey();
@@ -223,7 +221,6 @@ function App() {
 
   const hasFilters = agent !== "all" || category !== "all" || verdict !== "all" || scope !== "all" || query.trim() !== "";
   const ready = !loading && !error;
-  const testSystems = [...new Set(Object.values(reference?.current ?? {}).map((item) => item.detail.conditions.os))];
   const unresolved = rows.filter((row) => row.verdict !== "PASS" && row.verdict !== "FAIL").length;
 
   function clearFilters() {
@@ -290,17 +287,10 @@ function App() {
 
       <SiteHeader current="matrix" />
 
-      <main id="main" className="container" tabIndex={-1}>
+      <main id="main" className="container page-main" tabIndex={-1}>
         <section className="page-intro">
           <h1>What we found on the four biggest agents</h1>
           <p>Each result names the record, attribute, and count that decided it. Select a result for the captured fields.</p>
-          {checksVersion && <p className="capture-date">checks_version: {checksVersion}</p>}
-          {reference && <p className="capture-date">
-            Tests used predefined responses from a local model
-            {testSystems.length === 1 ? ` on ${testSystems[0]}` : ""}.
-            {" "}Latest test: {dateLabel(Object.values(reference.current)
-              .map((item) => item.detail.conditions.captured_at).filter(Boolean).sort().at(-1) ?? "")}
-          </p>}
         </section>
         {loading && (
           <div className="loading-state" role="status">
@@ -333,27 +323,23 @@ function App() {
                 {availableCategories.map((group) => <option key={group.title} value={group.title}>{group.title}</option>)}
               </select>
             </div>
-            <nav className="category-nav" aria-label="Check categories">
-              <button type="button" aria-pressed={category === "all"} onClick={() => setCategory("all")}>
-                <span>All checks</span><span className="numeric">{new Set(rows.map((row) => row.check)).size}</span>
-              </button>
-              {availableCategories.map((group) => (
-                <button type="button" key={group.title} aria-pressed={category === group.title} onClick={() => setCategory(group.title)}>
-                  <span>{group.title}</span><span className="numeric">{group.checks.length}</span>
+            <div className="page-tools">
+              <nav className="category-nav" aria-label="Check categories">
+                <button type="button" aria-pressed={category === "all"} onClick={() => setCategory("all")}>
+                  <span>All checks</span><span className="numeric">{new Set(rows.map((row) => row.check)).size}</span>
                 </button>
-              ))}
+                {availableCategories.map((group) => (
+                  <button type="button" key={group.title} aria-pressed={category === group.title} onClick={() => setCategory(group.title)}>
+                    <span>{group.title}</span><span className="numeric">{group.checks.length}</span>
+                  </button>
+                ))}
+              </nav>
               <div className="secondary-nav">
-                <button type="button" onClick={() => setPanel("fields")}><span>Compare recorded fields</span></button>
-                <button type="button" onClick={() => setPanel("history")}><span>Test history</span></button>
-                <button type="button" onClick={() => setPanel("coverage")}><span>Supported agents</span></button>
+                <button type="button" className="text-button" onClick={() => setPanel("fields")}>Compare recorded fields</button>
+                <button type="button" className="text-button" onClick={() => setPanel("history")}>Test history</button>
+                <button type="button" className="text-button" onClick={() => setPanel("coverage")}>Supported agents</button>
               </div>
-            </nav>
-            <div className="mobile-secondary-nav">
-              <button type="button" className="text-button" onClick={() => setPanel("fields")}>Compare fields</button>
-              <button type="button" className="text-button" onClick={() => setPanel("history")}>Test history</button>
-              <button type="button" className="text-button" onClick={() => setPanel("coverage")}>Supported agents</button>
             </div>
-
             <section className="results-section" id="results" aria-label="Telemetry results">
               <div className="toolbar" role="search" aria-label="Filter results">
                 <div className="search-field">
@@ -594,13 +580,6 @@ function App() {
           </div>
         )}
       </main>
-
-      <footer className="container footer">
-        <a href={repository} target="_blank" rel="noreferrer">
-          Source code and test data<ArrowUpRight size={14} aria-hidden="true" />
-          <span className="sr-only"> (opens in a new tab)</span>
-        </a>
-      </footer>
 
       <Panels panel={panel} onClose={() => setPanel(null)} rows={rows} agents={agents} reference={reference}
         mandatory={mandatory} setMandatory={updateMandatory}
