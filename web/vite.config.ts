@@ -1,4 +1,4 @@
-import { createReadStream, existsSync, promises as fs } from "node:fs";
+import { copyFileSync, createReadStream, existsSync, promises as fs } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
@@ -50,8 +50,29 @@ function captures(): Plugin {
   };
 }
 
+function spaRoutes(): Plugin {
+  const middleware = (request: import("node:http").IncomingMessage, _response: import("node:http").ServerResponse, next: () => void) => {
+    const pathname = (request.url ?? "").split("?")[0];
+    if (pathname === "/Btell/matrix" || pathname === "/Btell/matrix/" || pathname.startsWith("/Btell/site")) {
+      request.url = "/Btell/" + ((request.url ?? "").includes("?") ? "?" + (request.url ?? "").split("?")[1] : "");
+    }
+    next();
+  };
+  return {
+    name: "spa-routes",
+    configureServer(server) { server.middlewares.use(middleware); },
+    configurePreviewServer(server) { server.middlewares.use(middleware); },
+    closeBundle() {
+      const index = path.join(root, "web", "dist", "index.html");
+      if (existsSync(index)) {
+        copyFileSync(index, path.join(root, "web", "dist", "404.html"));
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), captures()],
+  plugins: [react(), captures(), spaRoutes()],
   base: "/Btell/",
   build: {
     outDir: "dist",

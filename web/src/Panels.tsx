@@ -414,7 +414,7 @@ function Coverage({ rows, agents, reference }: Props) {
       </section>
       <section className="panel-section">
         <h3>Inspect your own telemetry</h3>
-        <p className="muted">Open an OpenTelemetry JSON file (OTLP) from any agent, up to 20 MB. The file stays in your browser. You can inspect its contents here; importing it does not run the tests.</p>
+        <p className="muted">Drop an OpenTelemetry file on the <a href={import.meta.env.BASE_URL}>home page</a>. The file stays in your browser, and Btell runs the 13 checks on it.</p>
         <label className="file-input">
           <span className="sr-only">OpenTelemetry file</span>
           <input type="file" accept=".json,.jsonl,.ndjson,.txt,application/json" onChange={(event) => {

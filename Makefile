@@ -6,8 +6,11 @@ matrix:
 	go run ./cmd/runner matrix
 	python scripts/reference.py
 
+check-capture:
+	go run ./cmd/btell check --capture $(CAPTURE)
+
 site: matrix
-	python -m http.server 8080
+	cd web && npm run dev
 
 smoke-claude:
 	pwsh -NoProfile -ExecutionPolicy Bypass -File ./scripts/smoke-claude.ps1

@@ -29,7 +29,7 @@ func EvaluateCodexCheck(checkID string, logs []LogRecord, usage *Usage) (bool, b
 		return found, true
 	case CheckApprovalGatedNoDecision:
 		for _, log := range logs {
-			if strings.Contains(log.Name, "decision") {
+			if strings.Contains(log.Name, attrDecision) {
 				return true, true
 			}
 		}

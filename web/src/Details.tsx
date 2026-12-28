@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Copy, Link2, X } from "lucide-react";
+import { CollectorEditor, Configuration } from "./Configuration";
 import { Evidence } from "./Evidence";
 import { fileUrl, finding, formatValue, requirements } from "./capture";
 import { agentName, checkTitle, guides } from "./guide";
@@ -187,6 +188,11 @@ export function Details({
                             {detail && <span>{detail.conditions.os} · {dateLabel(detail.conditions.captured_at)}</span>}
                           </div>
                           <p>{detail?.finding || finding(row)}</p>
+                          {(row.evidence?.observed || row.reason) && <p className="evidence-reason"><code dir="ltr">{row.evidence?.observed || row.reason}</code></p>}
+                          {row.evidence?.excerpt && row.evidence.excerpt !== (row.evidence.observed || row.reason) && (
+                            <p className="small-note"><code dir="ltr">{row.evidence.excerpt}</code></p>
+                          )}
+                          {row.fix && <p>{row.fix}</p>}
                         </div>
 
                         <aside className="detail-aside">
@@ -227,6 +233,17 @@ export function Details({
                                   <div key={key}><dt dir="ltr">{key}</dt><dd dir="ltr">{value}</dd></div>
                                 ))}
                               </dl>
+                              <button type="button" className="button button-small" onClick={(event) => {
+                                const dialog = event.currentTarget.closest('[role="dialog"]');
+                                const section = dialog?.querySelector<HTMLElement>(".config-section");
+                                const body = bodyRef.current;
+                                if (section && body) {
+                                  const editor = section.querySelector("details");
+                                  if (editor) editor.open = true;
+                                  body.scrollTop += section.getBoundingClientRect().top - body.getBoundingClientRect().top;
+                                  section.focus({ preventScroll: true });
+                                }
+                              }}>Edit and export settings</button>
                               <p className="small-note">{detail.conditions.settings_source}.{" "}
                                 <a href={`https://github.com/ParthKadam11/Btell/blob/main/${detail.conditions.script}`} target="_blank" rel="noreferrer">View test script</a>
                               </p>
@@ -331,14 +348,9 @@ export function Details({
                                       {codeBlock("query", detail.query)}
                                     </details>
                                   )}
-                                  {collector && (
-                                    <details className="reproduce">
-                                      <summary>Collect this data</summary>
-                                      <p className="small-note">Use this configuration with the OpenTelemetry Collector to receive and process the data.</p>
-                                      {codeBlock("collector", collector)}
-                                    </details>
-                                  )}
+                                  {collector && <CollectorEditor key={`collector/${rowKey(row)}/${snapshot?.id ?? ""}`} initial={collector} />}
                                 </section>
+                                <Configuration key={`configuration/${rowKey(row)}/${snapshot?.id ?? ""}`} row={row} detail={detail} />
                               </>
                             )}
                             <Evidence key={`${rowKey(row)}/${snapshot?.id ?? ""}`} row={row} files={snapshot?.files} />

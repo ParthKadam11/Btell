@@ -830,6 +830,69 @@ def preserve_directory(directory):
                 raise RuntimeError("Cannot preserve previous evidence: " + ", ".join(missing))
 
 
+def short_value(value):
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    text = " ".join(str(text).split())
+    return text if len(text) <= 72 else text[:69] + "..."
+
+
+def evidence_reason(row, detail, files):
+    """Name the record, attribute, and count that decided this row."""
+    capture = row.get("capture", "")
+    raw = files.get(capture, b"")
+    records, _ = parse(raw) if capture.endswith("otlp.json") and raw else ([], {})
+    if row["check"] == "emitter-off-empty":
+        spans = sum(1 for item in records if item["kind"] == "Span")
+        logs = sum(1 for item in records if item["kind"] == "Log")
+        metrics = sum(1 for item in records if item["kind"] == "Metric")
+        return f"{spans} spans, {logs} logs, {metrics} metrics; no attribute records that telemetry was disabled"
+    if row["check"] == "cost-attribute-missing" and row["verdict"] == "FAIL":
+        kind = "Log" if row["agent"] in (CODEX, GEMINI) else "Span"
+        scanned = sum(1 for item in records if item["kind"] == kind)
+        noun = "logs" if kind == "Log" else "spans"
+        return f"0 of {scanned} {noun} contain attribute cost"
+    if row["agent"] == CODEX and row["check"] == "approval-gated-no-decision" and row["verdict"] == "FAIL":
+        decisions = sum(1 for item in records if item["kind"] == "Log" and "decision" in item["name"])
+        chosen = detail["records"][0] if detail["records"] else None
+        if chosen:
+            success = next((field.get("value") for field in chosen["fields"] if field["name"] == "success"), "missing")
+            count = sum(item.get("count", 1) for item in detail["records"] if item["name"] == chosen["name"])
+            return f"{decisions} logs named decision; Log {chosen['name']}: success={short_value(success)} ({count})"
+        return f"{decisions} logs named decision"
+
+    chosen = next((item for item in detail["records"] if any(not field.get("missing") for field in item["fields"])), None)
+    if chosen is None and detail["records"]:
+        chosen = detail["records"][0]
+    if chosen is None:
+        return row.get("reason") or "0 records contain the deciding attribute"
+    present = [field for field in chosen["fields"] if not field.get("missing")]
+    shown = (present or chosen["fields"])[:2]
+    if row["agent"] == GEMINI and row["check"] == "approval-gated-no-decision":
+        decision = next((field for field in chosen["fields"] if field["name"] == "decision"), {"name": "decision", "missing": True})
+        shown = [decision, next((field for field in chosen["fields"] if field["name"] == "success"), shown[0])]
+    if detail["comparison"] and row["check"] in ("token-usage-double-counted", "cached-tokens-miscounted"):
+        shown = [{"name": item["label"], "value": item["telemetry"]} for item in detail["comparison"][:2]]
+    attrs = ", ".join(
+        f"{field['name']}={'missing' if field.get('missing') else short_value(field.get('value'))}"
+        for field in shown
+    ) or "no deciding attribute"
+    names = {field["name"] for field in shown}
+    counted = [
+        item for item in detail["records"]
+        if item["kind"] == chosen["kind"] and item["name"] == chosen["name"]
+        and any(field["name"] in names and not field.get("missing") for field in item["fields"])
+    ] or [chosen]
+    count = sum(item.get("count", 1) for item in counted)
+    noun = {"Span": "span", "Log": "log", "Metric": "metric"}.get(chosen["kind"], "record")
+    if count != 1:
+        noun += "s"
+    reason = f"{chosen['kind']} {chosen['name']}: {attrs} ({count} {noun})"
+    if detail["comparison"] and row["check"] in ("token-usage-double-counted", "cached-tokens-miscounted"):
+        compared = ", ".join(f"{item['label']}={item['other']}" for item in detail["comparison"][:2])
+        reason += f"; {detail['comparison'][0]['source']} {compared}"
+    return reason
+
+
 def generate(save_history=True):
     rows = read_json("site/results.json", [])
     history = read_json("history/index.json", [])
@@ -873,6 +936,17 @@ def generate(save_history=True):
             snapshot = {"id": sid, "row": row, "files": manifest, "detail": detail}
             history.append(snapshot)
             by_id[sid] = snapshot
+        if not row.get("evidence"):
+            row["reason"] = evidence_reason(row, detail, files)
+            row["evidence"] = {
+                "expected": detail.get("rule") or "",
+                "observed": row["reason"],
+                "excerpt": row["reason"],
+            }
+        else:
+            row["reason"] = row["evidence"].get("observed") or evidence_reason(row, detail, files)
+        if previous is not None:
+            previous["row"] = row
         current[key] = {"id": sid, "detail": detail}
 
     # Resolve every historical file to an immutable or currently matching source.
@@ -901,7 +975,18 @@ def generate(save_history=True):
 
     if save_history:
         write_json("history/index.json", history, compact=True)
+    write_json("site/results.json", rows, compact=True)
+    write_json("web/public/results.json", rows, compact=True)
     write_json("web/public/reference.json", {"current": current, "history": published}, compact=True)
+    generic = [f'{row["agent"]}/{row["check"]}' for row in rows
+               if row.get("reason", "") in {
+                   "check passed on live capture evidence",
+                   "check passed on live log capture evidence",
+                   "gap present on live capture evidence",
+                   "gap present on live log capture evidence",
+               } or not (row.get("evidence") or {}).get("observed")]
+    if generic:
+        raise RuntimeError("Generic or missing evidence remains: " + ", ".join(generic))
     return current
 
 

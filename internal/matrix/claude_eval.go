@@ -31,15 +31,15 @@ func EvaluateClaudeCheck(checkID string, spans []Span, usage *Usage) (bool, bool
 		if !found {
 			return false, true
 		}
-		_, hasDecision := blocked.Attributes["decision"]
+		_, hasDecision := blocked.Attributes[attrDecision]
 		return hasDecision, true
 	case CheckDenialReasonMislabelled:
 		blocked, found := findSpan(spans, spanBlockedOnUser)
 		if !found {
 			return false, false
 		}
-		source := blocked.Attributes["source"]
-		return source == "policy" || source == "config", true
+		source := blocked.Attributes[attrSource]
+		return source == valuePolicy || source == valueConfig, true
 	case CheckConversationBoundaryMissing:
 		_, found := findSpan(spans, spanInteraction)
 		return found, true

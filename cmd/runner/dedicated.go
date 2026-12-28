@@ -26,11 +26,8 @@ func dedicatedRow(agent, check string) (matrixRow, bool) {
 			return empty, false
 		}
 	}
-	row := matrixRow{
-		Agent: agent, AgentVersion: "", Check: check, Verdict: matrix.VerdictCaptureFailed,
-		Capture: capturePath, Reason: "dedicated capture metadata is missing or invalid",
-		Reproduce: fmt.Sprintf("python scripts/capture.py --agent %s --scenario %s --force", agent, scenario),
-	}
+	row := newRow(agent, "", check, matrix.VerdictCaptureFailed, capturePath, "dedicated capture metadata is missing or invalid",
+		fmt.Sprintf("python scripts/capture.py --agent %s --scenario %s --force", agent, scenario))
 	var metadata matrix.DedicatedMetadata
 	if json.Unmarshal(metadataData, &metadata) != nil {
 		return row, true
@@ -72,6 +69,45 @@ func requireCompleteMatrix() error {
 }
 
 var errIncompleteMatrix = errors.New("matrix contains rows without a PASS or FAIL verdict")
+
+func attachEvidence(row *matrixRow) {
+	capture := captureBytes(row.Agent, row.Capture)
+	var usage *matrix.Usage
+	switch row.Agent {
+	case claudeAgentName:
+		usage = readClaudeUsage("runs/claude-code/smoke/claude.json")
+	case codexAgentName:
+		usage = readCodexUsage("runs/codex-cli/smoke/codex.jsonl")
+	case geminiAgentName:
+		usage = readGeminiUsage("runs/gemini-cli/smoke/gemini.json")
+	}
+	evidence, review := matrix.Explain(row.Agent, row.Check, row.Verdict, capture, usage)
+	row.Evidence = evidence
+	row.Fix = matrix.FixLine(row.Check)
+	row.NeedsReview = review
+	if evidence.Observed != "" {
+		row.Reason = evidence.Observed
+	}
+}
+
+func captureBytes(agent, capture string) []byte {
+	if data := readRunsFile(capture); len(data) > 0 && strings.HasSuffix(capture, "otlp.json") {
+		return data
+	}
+	if capture != "" {
+		directory := capture
+		if index := strings.LastIndex(strings.ReplaceAll(capture, "\\", "/"), "/"); index >= 0 {
+			directory = capture[:index]
+		}
+		if data := readRunsFile(directory + "/otlp.json"); len(data) > 0 {
+			return data
+		}
+	}
+	if data := readRunsFile("runs/" + agent + "/smoke/otlp.json"); len(data) > 0 && !strings.Contains(capture, "emitter-off") {
+		return data
+	}
+	return nil
+}
 
 func smokeReproduce(agent string) string {
 	script, _, found := strings.Cut(agent, "-")

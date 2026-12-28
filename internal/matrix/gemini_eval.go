@@ -28,7 +28,7 @@ func EvaluateGeminiCheck(checkID string, logs []LogRecord, usage *Usage) (bool, 
 		if !found {
 			return false, false
 		}
-		return toolCall.Attributes["decision"] != "", true
+		return toolCall.Attributes[attrDecision] != "", true
 	case CheckConversationBoundaryMissing:
 		_, found := findLog(logs, geminiUserPromptEvent)
 		return found, true
@@ -60,7 +60,7 @@ func EvaluateGeminiCheck(checkID string, logs []LogRecord, usage *Usage) (bool, 
 func sumGeminiAttr(logs []LogRecord, attribute string) int64 {
 	var total int64
 	for _, log := range logs {
-		if log.Name != "gemini_cli.api_response" {
+		if log.Name != geminiAPIResponse {
 			continue
 		}
 		value, err := strconv.ParseInt(log.Attributes[attribute], 10, 64)

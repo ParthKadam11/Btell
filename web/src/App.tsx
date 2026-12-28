@@ -85,6 +85,7 @@ function App() {
   const [view, setView] = useState<"compare" | "list">(initial.view);
   const [selected, setSelected] = useState<MatrixRow | null>(null);
   const { setTheme, resolved } = useTheme();
+  useEffect(() => { document.title = "Btell · What we found on the four biggest agents"; }, []);
   const searchRef = useRef<HTMLInputElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
 
@@ -288,8 +289,8 @@ function App() {
       <header className="masthead">
         <div className="container masthead-inner">
           <div className="masthead-copy">
-            <h1>What coding agents record</h1>
-            <p>Compare what each coding agent records about actions, permissions, and usage. Select a result for details.</p>
+            <h1>What we found on the four biggest agents</h1>
+            <p>Each result names the record, attribute, and count that decided it. Select a result for the captured fields.</p>
             {reference && <p className="capture-date">
               Tests used predefined responses from a local model
               {testSystems.length === 1 ? ` on ${testSystems[0]}` : ""}.
@@ -298,6 +299,7 @@ function App() {
             </p>}
           </div>
           <div className="header-actions">
+            <a className="button" href={import.meta.env.BASE_URL}>Test your harness</a>
             <button type="button" className="icon-button theme-button"
               aria-label={resolved === "dark" ? "Switch to light theme" : "Switch to dark theme"}
               title={resolved === "dark" ? "Switch to light theme" : "Switch to dark theme"}
@@ -521,7 +523,7 @@ function App() {
                                   {row ? (
                                     <button type="button" className={`result-cell result-${row.verdict === "PASS" ? "pass" : row.verdict === "FAIL" ? "fail" : "pending"}`}
                                       onClick={() => openRow(row)}
-                                      aria-label={`${agentName(name)}: ${checkTitle(check)}, ${verdictLabels[row.verdict]}. View details`}>
+                                      aria-label={`${agentName(name)}: ${checkTitle(check)}, ${verdictLabels[row.verdict]}. ${row.reason ?? ""} View details`}>
                                       <VerdictBadge verdict={row.verdict} />
                                     </button>
                                   ) : (
@@ -556,6 +558,7 @@ function App() {
                                     <button type="button" className="mobile-result" key={name} onClick={() => openRow(row)}>
                                       <span className="mobile-agent">{agentName(name)}</span>
                                       <VerdictBadge verdict={row.verdict} />
+                                      {row.reason && <span className="mobile-reason">{row.reason}</span>}
                                     </button>
                                   );
                                 })}
@@ -578,7 +581,7 @@ function App() {
                             <button type="button" className="list-row" onClick={() => openRow(row)}>
                               <span className="list-main">
                                 <span className="list-title">{checkTitle(row.check)}</span>
-                                <span className="list-impact">{reference?.current[rowKey(row)]?.detail.finding ?? finding(row)}</span>
+                                <span className="list-impact">{row.reason || finding(row)}</span>
                               </span>
                               <span className="list-agent">{agentName(row.agent)}</span>
                               <span className="list-status"><VerdictBadge verdict={row.verdict} /></span>

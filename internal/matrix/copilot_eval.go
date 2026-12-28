@@ -67,7 +67,7 @@ func EvaluateCopilotCheck(checkID string, spans []Span, metrics map[string]int64
 func sumChatUsage(spans []Span, attribute string) int64 {
 	var total int64
 	for _, span := range spans {
-		if !strings.HasPrefix(span.Name, "chat ") && span.Name != "chat" {
+		if !strings.HasPrefix(span.Name, operationChat+" ") && span.Name != operationChat {
 			continue
 		}
 		value, err := parseAnyInt(span.Attributes[attribute])

@@ -26,6 +26,12 @@ const (
 	agentNotEvaluatedMsg = "no live reproducible capture exists for this agent yet"
 	claudeCaptureMissing = "Claude OTLP capture is missing or has no denial canary"
 	claudeAgentName      = "claude-code"
+	codexAgentName       = "codex-cli"
+	geminiAgentName      = "gemini-cli"
+	copilotAgentName     = "copilot-cli"
+	codexVersion         = "0.167.1"
+	geminiVersion        = "0.74.1"
+	copilotVersion       = "1.0.129"
 	noDecidableReason    = "no decidable evidence for this check in the current capture scenario"
 	utf16BOMLength       = 2
 	utf16UnitBytes       = 2
@@ -33,13 +39,31 @@ const (
 )
 
 type matrixRow struct {
-	Agent        string         `json:"agent"`
-	AgentVersion string         `json:"agent_version,omitempty"`
-	Check        string         `json:"check"`
-	Verdict      matrix.Verdict `json:"verdict"`
-	Capture      string         `json:"capture,omitempty"`
-	Reason       string         `json:"reason,omitempty"`
-	Reproduce    string         `json:"reproduce,omitempty"`
+	Agent        string          `json:"agent"`
+	AgentVersion string          `json:"agent_version,omitempty"`
+	Check        string          `json:"check"`
+	Verdict      matrix.Verdict  `json:"verdict"`
+	Capture      string          `json:"capture,omitempty"`
+	Reason       string          `json:"reason,omitempty"`
+	Evidence     matrix.Evidence `json:"evidence"`
+	Fix          string          `json:"fix,omitempty"`
+	NeedsReview  bool            `json:"needs_review,omitempty"`
+	Reproduce    string          `json:"reproduce,omitempty"`
+}
+
+func emptyEvidence() matrix.Evidence {
+	return matrix.Evidence{
+		SpanID: "", SpanName: "", RecordKind: "", MissingAttributes: nil,
+		Expected: "", Observed: "", Excerpt: "", Note: "",
+	}
+}
+
+func newRow(agent, version, check string, verdict matrix.Verdict, capture, reason, reproduce string) matrixRow {
+	return matrixRow{
+		Agent: agent, AgentVersion: version, Check: check, Verdict: verdict,
+		Capture: capture, Reason: reason, Evidence: emptyEvidence(),
+		Fix: "", NeedsReview: false, Reproduce: reproduce,
+	}
 }
 
 type agentResult struct {
@@ -75,6 +99,7 @@ func writeMatrix() error {
 			if generated[index].Reproduce == "" && generated[index].Capture != "" {
 				generated[index].Reproduce = smokeReproduce(row.Agent)
 			}
+			attachEvidence(&generated[index])
 		}
 		rows = append(rows, generated...)
 	}
@@ -100,7 +125,7 @@ func writeMatrix() error {
 }
 
 func emitterOffRow(checkID string, agent string, version string, resultPath string, reproduce string) (matrixRow, bool) {
-	emptyRow := matrixRow{Agent: "", AgentVersion: "", Check: "", Verdict: "", Capture: "", Reason: "", Reproduce: ""}
+	emptyRow := newRow("", "", "", "", "", "", "")
 	if checkID != matrix.CheckEmitterOffEmpty {
 		return emptyRow, false
 	}
@@ -108,7 +133,7 @@ func emitterOffRow(checkID string, agent string, version string, resultPath stri
 	if !found {
 		return emptyRow, false
 	}
-	row := matrixRow{Agent: agent, AgentVersion: version, Check: checkID, Verdict: result.Verdict, Capture: result.Capture, Reason: result.Reason, Reproduce: reproduce}
+	row := newRow(agent, version, checkID, result.Verdict, result.Capture, result.Reason, reproduce)
 	return row, true
 }
 
@@ -118,12 +143,12 @@ func claudeRow(checkID string) matrixRow {
 	}
 	data, err := os.ReadFile(claudeCapturePath)
 	if err != nil {
-		return matrixRow{Agent: claudeAgentName, AgentVersion: "", Check: checkID, Verdict: matrix.VerdictCaptureFailed, Capture: "", Reason: claudeCaptureMissing, Reproduce: ""}
+		return newRow(claudeAgentName, "", checkID, matrix.VerdictCaptureFailed, "", claudeCaptureMissing, "")
 	}
 
 	capture, analyzeErr := matrix.AnalyzeCapture(data, claudeDenyCanary)
 	if analyzeErr != nil {
-		return matrixRow{Agent: claudeAgentName, AgentVersion: "", Check: checkID, Verdict: matrix.VerdictCaptureFailed, Capture: claudeCapturePath, Reason: claudeCaptureMissing, Reproduce: ""}
+		return newRow(claudeAgentName, "", checkID, matrix.VerdictCaptureFailed, claudeCapturePath, claudeCaptureMissing, "")
 	}
 
 	if checkID != claudeDenyCheck {
@@ -136,25 +161,25 @@ func claudeRow(checkID string) matrixRow {
 	if verdict != matrix.VerdictPass {
 		reason = claudeCaptureMissing
 	}
-	return matrixRow{Agent: claudeAgentName, AgentVersion: claudeVersion, Check: checkID, Verdict: verdict, Capture: claudeCapturePath, Reason: reason, Reproduce: "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/smoke-claude.ps1"}
+	return newRow(claudeAgentName, claudeVersion, checkID, verdict, claudeCapturePath, reason, "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/smoke-claude.ps1")
 }
 
 func otherRow(checkID string, agent string, result agentResult, found bool) matrixRow {
 	if found {
-		return matrixRow{Agent: agent, AgentVersion: result.AgentVersion, Check: checkID, Verdict: result.Verdict, Capture: result.Capture, Reason: result.Reason, Reproduce: ""}
+		return newRow(agent, result.AgentVersion, checkID, result.Verdict, result.Capture, result.Reason, "")
 	}
-	return matrixRow{Agent: agent, AgentVersion: "", Check: checkID, Verdict: matrix.VerdictNotEvaluated, Capture: "", Reason: agentNotEvaluatedMsg, Reproduce: ""}
+	return newRow(agent, "", checkID, matrix.VerdictNotEvaluated, "", agentNotEvaluatedMsg, "")
 }
 
 func claudeEvaluatedRow(checkID string, data []byte) matrixRow {
 	spans, err := matrix.ParseSpans(data)
 	if err != nil {
-		return matrixRow{Agent: claudeAgentName, AgentVersion: claudeVersion, Check: checkID, Verdict: matrix.VerdictCaptureFailed, Capture: claudeCapturePath, Reason: "OTLP capture could not be parsed", Reproduce: ""}
+		return newRow(claudeAgentName, claudeVersion, checkID, matrix.VerdictCaptureFailed, claudeCapturePath, "OTLP capture could not be parsed", "")
 	}
 	usage := readClaudeUsage("runs/claude-code/smoke/claude.json")
 	passed, evaluated := matrix.EvaluateClaudeCheck(checkID, spans, usage)
 	if !evaluated {
-		return matrixRow{Agent: claudeAgentName, AgentVersion: claudeVersion, Check: checkID, Verdict: matrix.VerdictNotEvaluated, Capture: claudeCapturePath, Reason: noDecidableReason, Reproduce: ""}
+		return newRow(claudeAgentName, claudeVersion, checkID, matrix.VerdictNotEvaluated, claudeCapturePath, noDecidableReason, "")
 	}
 	flow := matrix.Capture{CaptureAttempted: true, EmitterConfigured: true, SpanCount: len(spans), CanaryPresent: len(spans) > 0, NotEvaluated: false}
 	verdict := matrix.Evaluate(flow, passed)
@@ -162,7 +187,7 @@ func claudeEvaluatedRow(checkID string, data []byte) matrixRow {
 	if !passed {
 		reason = "gap present on live capture evidence"
 	}
-	return matrixRow{Agent: claudeAgentName, AgentVersion: claudeVersion, Check: checkID, Verdict: verdict, Capture: claudeCapturePath, Reason: reason, Reproduce: ""}
+	return newRow(claudeAgentName, claudeVersion, checkID, verdict, claudeCapturePath, reason, "")
 }
 
 type claudeUsageJSON struct {
@@ -239,21 +264,21 @@ func decodeUTF16(data []byte, littleEndian bool) string {
 const codexCapturePath = "runs/codex-cli/smoke/otlp.json"
 
 func codexRow(checkID string, fallback agentResult, fallbackFound bool) matrixRow {
-	if row, ok := emitterOffRow(checkID, "codex-cli", "0.167.1", "runs/codex-cli/emitter-off/result.json", "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/smoke-codex.ps1 -EmitterOff"); ok {
+	if row, ok := emitterOffRow(checkID, codexAgentName, codexVersion, "runs/codex-cli/emitter-off/result.json", "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/smoke-codex.ps1 -EmitterOff"); ok {
 		return row
 	}
 	data, err := os.ReadFile(codexCapturePath)
 	if err != nil {
-		return otherRow(checkID, "codex-cli", fallback, fallbackFound)
+		return otherRow(checkID, codexAgentName, fallback, fallbackFound)
 	}
 	logs, parseErr := matrix.ParseLogs(data)
 	if parseErr != nil || len(logs) == 0 {
-		return otherRow(checkID, "codex-cli", fallback, fallbackFound)
+		return otherRow(checkID, codexAgentName, fallback, fallbackFound)
 	}
 	usage := readCodexUsage("runs/codex-cli/smoke/codex.jsonl")
 	passed, evaluated := matrix.EvaluateCodexCheck(checkID, logs, usage)
 	if !evaluated {
-		return matrixRow{Agent: "codex-cli", AgentVersion: "0.167.1", Check: checkID, Verdict: matrix.VerdictNotEvaluated, Capture: codexCapturePath, Reason: noDecidableReason, Reproduce: ""}
+		return newRow(codexAgentName, codexVersion, checkID, matrix.VerdictNotEvaluated, codexCapturePath, noDecidableReason, "")
 	}
 	flow := matrix.Capture{CaptureAttempted: true, EmitterConfigured: true, SpanCount: len(logs), CanaryPresent: len(logs) > 0, NotEvaluated: false}
 	verdict := matrix.Evaluate(flow, passed)
@@ -265,7 +290,7 @@ func codexRow(checkID string, fallback agentResult, fallbackFound bool) matrixRo
 	if checkID == claudeDenyCheck {
 		reproduce = "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/smoke-codex.ps1"
 	}
-	return matrixRow{Agent: "codex-cli", AgentVersion: "0.167.1", Check: checkID, Verdict: verdict, Capture: codexCapturePath, Reason: reason, Reproduce: reproduce}
+	return newRow(codexAgentName, codexVersion, checkID, verdict, codexCapturePath, reason, reproduce)
 }
 
 type codexUsageJSON struct {
@@ -318,20 +343,20 @@ func splitLines(text string) []string {
 const geminiCapturePath = "runs/gemini-cli/smoke/otlp.json"
 
 func geminiRow(checkID string, fallback agentResult, fallbackFound bool) matrixRow {
-	if row, ok := emitterOffRow(checkID, "gemini-cli", "0.74.1", "runs/gemini-cli/emitter-off/result.json", "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/smoke-gemini.ps1 -EmitterOff"); ok {
+	if row, ok := emitterOffRow(checkID, geminiAgentName, geminiVersion, "runs/gemini-cli/emitter-off/result.json", "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/smoke-gemini.ps1 -EmitterOff"); ok {
 		return row
 	}
 	data, err := os.ReadFile(geminiCapturePath)
 	if err != nil {
-		return otherRow(checkID, "gemini-cli", fallback, fallbackFound)
+		return otherRow(checkID, geminiAgentName, fallback, fallbackFound)
 	}
 	logs, parseErr := matrix.ParseLogs(data)
 	if parseErr != nil || len(logs) == 0 {
-		return otherRow(checkID, "gemini-cli", fallback, fallbackFound)
+		return otherRow(checkID, geminiAgentName, fallback, fallbackFound)
 	}
 	passed, evaluated := matrix.EvaluateGeminiCheck(checkID, logs, readGeminiUsage("runs/gemini-cli/smoke/gemini.json"))
 	if !evaluated {
-		return matrixRow{Agent: "gemini-cli", AgentVersion: "0.74.1", Check: checkID, Verdict: matrix.VerdictNotEvaluated, Capture: geminiCapturePath, Reason: noDecidableReason, Reproduce: ""}
+		return newRow(geminiAgentName, geminiVersion, checkID, matrix.VerdictNotEvaluated, geminiCapturePath, noDecidableReason, "")
 	}
 	flow := matrix.Capture{CaptureAttempted: true, EmitterConfigured: true, SpanCount: len(logs), CanaryPresent: len(logs) > 0, NotEvaluated: false}
 	verdict := matrix.Evaluate(flow, passed)
@@ -343,27 +368,27 @@ func geminiRow(checkID string, fallback agentResult, fallbackFound bool) matrixR
 	if checkID == claudeDenyCheck {
 		reproduce = "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/smoke-gemini.ps1"
 	}
-	return matrixRow{Agent: "gemini-cli", AgentVersion: "0.74.1", Check: checkID, Verdict: verdict, Capture: geminiCapturePath, Reason: reason, Reproduce: reproduce}
+	return newRow(geminiAgentName, geminiVersion, checkID, verdict, geminiCapturePath, reason, reproduce)
 }
 
 const copilotCapturePath = "runs/copilot-cli/smoke/otlp.json"
 
 func copilotRow(checkID string, fallback agentResult, fallbackFound bool) matrixRow {
-	if row, ok := emitterOffRow(checkID, "copilot-cli", "1.0.129", "runs/copilot-cli/emitter-off/result.json", "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/smoke-copilot.ps1 -EmitterOff"); ok {
+	if row, ok := emitterOffRow(checkID, copilotAgentName, copilotVersion, "runs/copilot-cli/emitter-off/result.json", "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/smoke-copilot.ps1 -EmitterOff"); ok {
 		return row
 	}
 	data, err := os.ReadFile(copilotCapturePath)
 	if err != nil {
-		return otherRow(checkID, "copilot-cli", fallback, fallbackFound)
+		return otherRow(checkID, copilotAgentName, fallback, fallbackFound)
 	}
 	spans, parseErr := matrix.ParseLineSpans(data)
 	if parseErr != nil || len(spans) == 0 {
-		return otherRow(checkID, "copilot-cli", fallback, fallbackFound)
+		return otherRow(checkID, copilotAgentName, fallback, fallbackFound)
 	}
 	metrics := matrix.ParseMetricValues(data)
 	passed, evaluated := matrix.EvaluateCopilotCheck(checkID, spans, metrics)
 	if !evaluated {
-		return matrixRow{Agent: "copilot-cli", AgentVersion: "1.0.129", Check: checkID, Verdict: matrix.VerdictNotEvaluated, Capture: copilotCapturePath, Reason: noDecidableReason, Reproduce: ""}
+		return newRow(copilotAgentName, copilotVersion, checkID, matrix.VerdictNotEvaluated, copilotCapturePath, noDecidableReason, "")
 	}
 	flow := matrix.Capture{CaptureAttempted: true, EmitterConfigured: true, SpanCount: len(spans), CanaryPresent: len(spans) > 0, NotEvaluated: false}
 	verdict := matrix.Evaluate(flow, passed)
@@ -375,7 +400,7 @@ func copilotRow(checkID string, fallback agentResult, fallbackFound bool) matrix
 	if checkID == claudeDenyCheck {
 		reproduce = "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/smoke-copilot.ps1"
 	}
-	return matrixRow{Agent: "copilot-cli", AgentVersion: "1.0.129", Check: checkID, Verdict: verdict, Capture: copilotCapturePath, Reason: reason, Reproduce: reproduce}
+	return newRow(copilotAgentName, copilotVersion, checkID, verdict, copilotCapturePath, reason, reproduce)
 }
 
 type geminiStatsJSON struct {

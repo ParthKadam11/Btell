@@ -16,4 +16,4 @@ Use local stub models for all agent captures. Do not use real-model APIs or reru
 
 Every PASS or FAIL must come from an archived live capture. Missing or empty captures remain unevaluated or capture-failed. Preserve raw evidence.
 
-`internal/scenario` defines scripts, `internal/stubmodel` encodes four model dialects, `internal/matrix` evaluates captures, and `cmd/runner/matrix.go` generates the matrix. `site/` and `web/` display it.
+`internal/scenario` defines scripts, `internal/stubmodel` encodes four model dialects, `internal/matrix` evaluates captures, and `cmd/runner/matrix.go` generates the matrix. `cmd/btell check` runs the same checks on a user-supplied capture. `site/results.json` stores the generated rows, and `web/` displays them.

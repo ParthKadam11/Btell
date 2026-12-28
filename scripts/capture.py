@@ -645,7 +645,10 @@ default_tools_approval_mode = "approve"
     return cmd, env
 
 
-def run_one(agent, scenario, force=False, timeout=90, debug=False):
+def run_one(agent, scenario, force=False, timeout=90, debug=False, custom=None):
+    if custom is not None:
+        force = True
+        debug = True
     destination = ROOT / "runs" / agent / scenario
     if not force and (destination / "meta.json").exists() and (destination / "otlp.json").exists():
         return f"{agent}/{scenario}: reused archived capture"
@@ -702,6 +705,9 @@ def run_one(agent, scenario, force=False, timeout=90, debug=False):
 
         url = f"http://127.0.0.1:{server.server_port}"
         cmd, env = configure(agent, scenario, temp, work, home, url, collector_url, out)
+        if custom is not None:
+            from custom_config import apply
+            apply(custom, cmd, env, home, collector_url, out)
         version_result = subprocess.run(executable(agent) + ["--version"], env=env, cwd=work, stdin=subprocess.DEVNULL, capture_output=True, timeout=30, **extra)
         version_text = (version_result.stdout + version_result.stderr).decode("utf-8", errors="replace")
         version_match = re.search(r"\d+\.\d+\.\d+", version_text)
@@ -766,6 +772,10 @@ def run_one(agent, scenario, force=False, timeout=90, debug=False):
             public_settings["approval mode"] = "yolo"
             if scenario == "policy-denial":
                 public_settings["policy"] = "Deny run_shell_command for echo btell_denied"
+        if custom is not None:
+            for key, value in custom["settings"].items():
+                if key not in ("policy", "permissions", "COPILOT_OTEL_FILE_EXPORTER_PATH"):
+                    public_settings[key] = value
         meta = {
             "settings": public_settings,
             "agent": agent,
@@ -787,6 +797,8 @@ def run_one(agent, scenario, force=False, timeout=90, debug=False):
             summary += "; " + "; ".join(errors)
         if timed_out:
             summary += "; timed out"
+        if custom is not None:
+            return summary + f"; custom test files: {out}"
         if usable and not debug:
             from reference import preserve_directory
             preserve_directory(destination)
@@ -819,7 +831,19 @@ def main():
     parser.add_argument("--debug", action="store_true", help="keep diagnostic files and do not archive")
     parser.add_argument("--jobs", type=int, default=4, help="maximum parallel runs")
     parser.add_argument("--timeout", type=int, default=90)
+    parser.add_argument("--config", help="run settings downloaded from the web interface in a separate temporary folder")
     args = parser.parse_args()
+    if args.config:
+        from custom_config import load
+        if args.agent or args.scenario or args.force:
+            parser.error("--config cannot be combined with --agent, --scenario, or --force")
+        try:
+            custom = load(args.config, SCENARIOS)
+            result = run_one(custom["agent"], custom["scenario"], timeout=args.timeout, custom=custom)
+        except (OSError, ValueError, RuntimeError) as exc:
+            parser.exit(1, f"Custom test failed: {exc}\n")
+        print(result)
+        return 1 if "timed out" in result else 0
     jobs = [
         (agent, scenario)
         for agent in (args.agent or AGENTS)

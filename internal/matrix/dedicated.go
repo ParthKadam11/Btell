@@ -36,13 +36,25 @@ const (
 	httpServerError  = 500
 	httpSuccess      = 200
 
-	kindSpan      = "span"
-	valueFalse    = "false"
-	valueTrue     = "true"
-	attrSuccess   = "success"
-	attrErrorType = "error.type"
-	attrOperation = "gen_ai.operation.name"
-	operationChat = "chat"
+	kindSpan                = "span"
+	kindLog                 = "log"
+	valueFalse              = "false"
+	valueTrue               = "true"
+	valuePolicy             = "policy"
+	valueConfig             = "config"
+	attrSuccess             = "success"
+	attrErrorType           = "error.type"
+	attrOperation           = "gen_ai.operation.name"
+	attrDecision            = "decision"
+	attrSessionID           = "session.id"
+	attrSource              = "source"
+	attrCommand             = "command"
+	attrFullCommand         = "full_command"
+	operationChat           = "chat"
+	roleParent              = "parent"
+	spanClaudeToolExecution = "claude_code.tool.execution"
+	geminiAPIResponse       = "gemini_cli.api_response"
+	toolInvokeAgent         = "invoke_agent"
 )
 
 // DedicatedMetadata is the independent record of what the local stub and endpoint observed.
@@ -261,7 +273,7 @@ func parseEvidenceDocument(message json.RawMessage) ([]evidenceRecord, error) {
 	for _, resource := range document.ResourceLogs {
 		for _, scope := range resource.ScopeLogs {
 			for _, record := range scope.Logs {
-				records = append(records, convertEvidence(record, "log"))
+				records = append(records, convertEvidence(record, kindLog))
 			}
 		}
 	}
@@ -338,7 +350,7 @@ func isErrorStatus(status string) bool {
 func evaluateRetries(records []evidenceRecord, meta DedicatedMetadata) (Verdict, string) {
 	failed, succeeded := false, false
 	for _, request := range meta.Requests {
-		if request.Role != "parent" {
+		if request.Role != roleParent {
 			continue
 		}
 		if request.Status == httpServerError {
@@ -395,7 +407,7 @@ func (retry *retryEvidence) add(agent string, record evidenceRecord) {
 		if record.Name == "gemini_cli.api_error" && firstAttr(record, "status_code", "http.status_code") == "500" {
 			retry.failures = append(retry.failures, record.Attrs["prompt_id"])
 		}
-		if record.Name == "gemini_cli.api_response" && record.Attrs["role"] == "main" {
+		if record.Name == geminiAPIResponse && record.Attrs["role"] == "main" {
 			retry.successes = append(retry.successes, record.Attrs["prompt_id"])
 		}
 	case agentCopilot:
@@ -424,21 +436,21 @@ func (retry *retryEvidence) addClaude(record evidenceRecord) {
 			}
 		}
 	}
-	if record.Kind != "log" {
+	if record.Kind != kindLog {
 		return
 	}
 	switch record.Name {
 	case "api_error":
-		retry.failures = append(retry.failures, firstAttr(record, "prompt.id", "session.id"))
+		retry.failures = append(retry.failures, firstAttr(record, "prompt.id", attrSessionID))
 	case "api_request":
-		retry.successes = append(retry.successes, firstAttr(record, "prompt.id", "session.id"))
+		retry.successes = append(retry.successes, firstAttr(record, "prompt.id", attrSessionID))
 	}
 }
 
 func commandValues(record evidenceRecord) []string {
 	var values []string
 	for _, key := range []string{
-		"full_command", "resolved_command", "command", "command_line",
+		attrFullCommand, "resolved_command", attrCommand, "command_line",
 		"process.command", "process.command_line", "process.command_args",
 		"arguments", "tool_input", "tool_parameters", "function_args",
 		"gen_ai.tool.call.arguments", "github.copilot.tool.parameters.command",
@@ -449,7 +461,7 @@ func commandValues(record evidenceRecord) []string {
 		}
 		var object map[string]any
 		if json.Unmarshal([]byte(value), &object) == nil && object != nil {
-			for _, nested := range []string{"resolved_command", "full_command", "command", "cmd"} {
+			for _, nested := range []string{"resolved_command", attrFullCommand, attrCommand, "cmd"} {
 				if text, ok := object[nested].(string); ok && text != "" {
 					values = append(values, text)
 				}
@@ -551,9 +563,9 @@ func evaluateSubAgent(records []evidenceRecord, meta DedicatedMetadata) (Verdict
 			case agentClaude:
 				return parent.Name == spanInteraction
 			case agentGemini:
-				return parent.Name == "tool_call" && parent.Attrs["gen_ai.tool.name"] == "invoke_agent"
+				return parent.Name == "tool_call" && parent.Attrs["gen_ai.tool.name"] == toolInvokeAgent
 			case agentCopilot:
-				return parent.Name == "invoke_agent"
+				return parent.Name == toolInvokeAgent
 			default:
 				return false
 			}
@@ -640,7 +652,7 @@ func decoySuccess(record evidenceRecord, agent string) bool {
 	}
 	switch agent {
 	case agentClaude:
-		return record.Name == "claude_code.tool.execution" && record.Attrs[attrSuccess] == valueTrue
+		return record.Name == spanClaudeToolExecution && record.Attrs[attrSuccess] == valueTrue
 	case agentCopilot:
 		return strings.HasPrefix(record.Name, "execute_tool ") && strings.Contains(record.Name, decoyTool) &&
 			!isErrorStatus(record.Status) && strings.Contains(record.Attrs["gen_ai.tool.call.result"], "completed successfully")
@@ -652,7 +664,7 @@ func decoySuccess(record evidenceRecord, agent string) bool {
 func evaluateCache(records []evidenceRecord, meta DedicatedMetadata) (Verdict, string) {
 	var input, cached int64
 	for _, request := range meta.Requests {
-		if request.Role == "parent" && request.Status == httpSuccess {
+		if request.Role == roleParent && request.Status == httpSuccess {
 			input += request.Usage.Input
 			cached += request.Usage.CacheRead
 		}
@@ -693,9 +705,9 @@ func evaluateDenial(records []evidenceRecord, meta DedicatedMetadata) (Verdict, 
 			return VerdictCaptureFailed, "the policy-denied command unexpectedly executed"
 		}
 		denied = true
-		decision := strings.ToLower(record.Attrs["decision"])
+		decision := strings.ToLower(record.Attrs[attrDecision])
 		errorType := strings.ToLower(firstAttr(record, "error_type", attrErrorType))
-		if errorType == "policy_violation" || decision == "policy" || decision == "deny_policy" {
+		if errorType == "policy_violation" || decision == valuePolicy || decision == "deny_policy" {
 			return VerdictPass, "telemetry attributes the rejected shell command to policy"
 		}
 	}
