@@ -8,7 +8,7 @@ import (
 
 func TestBareCaptureIsNotEvaluated(t *testing.T) {
 	capture := []byte(`{"resourceSpans":[{"scopeSpans":[{"spans":[{"name":"chat","attributes":[{"key":"session.id","value":{"stringValue":"abc"}},{"key":"input_tokens","value":{"intValue":"12"}}]}]}]}]}`)
-	report := matrix.EvaluateOwnReport([]matrix.OwnFile{{Path: "capture.json", Data: capture}})
+	report := matrix.EvaluateOwnReport([]matrix.OwnFile{{Path: "bare.json", Data: capture}})
 	if report.Banner == "" {
 		t.Fatal("expected a missing-convention banner")
 	}
@@ -30,7 +30,7 @@ func TestBareCaptureIsNotEvaluated(t *testing.T) {
 
 func TestDetectConventionsFindsStandardAttributes(t *testing.T) {
 	capture := []byte(`{"resourceSpans":[{"scopeSpans":[{"spans":[{"attributes":[{"key":"gen_ai.usage.input_tokens","value":{"intValue":"3"}},{"key":"coding_agent.session.id","value":{"stringValue":"s"}}]}]}]}]}`)
-	detected := matrix.DetectConventions([]matrix.OwnFile{{Path: "otlp.json", Data: capture}})
+	detected := matrix.DetectConventions([]matrix.OwnFile{{Path: "detect.json", Data: capture}})
 	if matrix.DetectedLabel(detected) != "gen_ai, coding_agent" {
 		t.Fatalf("detected = %q", matrix.DetectedLabel(detected))
 	}
@@ -38,7 +38,7 @@ func TestDetectConventionsFindsStandardAttributes(t *testing.T) {
 
 func TestCodexCaptureKeepsVendorEvaluation(t *testing.T) {
 	capture := []byte(`{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"body":{"stringValue":"codex.tool_result"},"attributes":[{"key":"event.name","value":{"stringValue":"codex.tool_result"}}]}]}]}]}`)
-	report := matrix.EvaluateOwnReport([]matrix.OwnFile{{Path: "otlp.json", Data: capture}})
+	report := matrix.EvaluateOwnReport([]matrix.OwnFile{{Path: "vendor.json", Data: capture}})
 	if report.Banner != "" {
 		t.Fatalf("vendor capture showed banner %q", report.Banner)
 	}

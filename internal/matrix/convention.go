@@ -3,7 +3,7 @@ package matrix
 import "strings"
 
 // ChecksVersion identifies the rule set that produced a report.
-const ChecksVersion = "1"
+const ChecksVersion = "2"
 
 const (
 	conventionGenAI         = "gen_ai"
@@ -19,28 +19,52 @@ const (
 
 // OwnReport is one evaluation of a user-supplied capture.
 type OwnReport struct {
-	ChecksVersion string      `json:"checks_version"`
-	Detected      []string    `json:"detected"`
-	Banner        string      `json:"banner,omitempty"`
-	Results       []OwnResult `json:"results"`
+	ChecksVersion   string      `json:"checks_version"`
+	Detected        []string    `json:"detected"`
+	Banner          string      `json:"banner,omitempty"`
+	Inventory       Inventory   `json:"inventory"`
+	NeededScenarios []string    `json:"needed_scenarios,omitempty"`
+	Results         []OwnResult `json:"results"`
 }
 
 // EvaluateOwnReport runs the 13 checks and records the conventions found.
 func EvaluateOwnReport(files []OwnFile) OwnReport {
 	detected := DetectConventions(files)
 	report := OwnReport{
-		ChecksVersion: ChecksVersion,
-		Detected:      detected,
-		Banner:        "",
-		Results:       nil,
+		ChecksVersion:   ChecksVersion,
+		Detected:        detected,
+		Banner:          "",
+		Inventory:       Inventory{Records: 0, OperationRecords: 0, Found: nil, Missing: nil},
+		NeededScenarios: nil,
+		Results:         nil,
 	}
+	records, _ := collectUserRecords(files)
+	report.Inventory = buildInventory(records)
 	if missingRequiredConvention(files, detected) {
 		report.Banner = missingConventionBanner
 		report.Results = unevaluatedCapture(files)
 		return report
 	}
-	report.Results = EvaluateOwn(files)
+	if agent, archive := archiveAgent(indexOwnFiles(files)); agent != "" && archive {
+		report.Results = EvaluateOwn(files)
+		report.NeededScenarios = neededFromResults(report.Results)
+		return report
+	}
+	results, inventory, needed := scoreUserFiles(files)
+	report.Inventory = inventory
+	report.NeededScenarios = needed
+	report.Results = results
 	return report
+}
+
+func neededFromResults(results []OwnResult) []string {
+	needed := make([]string, 0)
+	for _, result := range results {
+		if result.Verdict == VerdictNotEvaluated && result.Evidence.Note != "" {
+			needed = appendUnique(needed, result.Evidence.Note)
+		}
+	}
+	return needed
 }
 
 // DetectConventions returns the telemetry conventions present in the files.

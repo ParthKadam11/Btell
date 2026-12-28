@@ -80,6 +80,16 @@ func printReport(report matrix.OwnReport) error {
 	if err != nil {
 		return err
 	}
+	_, err = fmt.Fprintf(os.Stdout, "inventory: %d records, %d operation records\n", report.Inventory.Records, report.Inventory.OperationRecords)
+	if err != nil {
+		return err
+	}
+	if len(report.Inventory.Missing) > 0 {
+		_, err = fmt.Fprintf(os.Stdout, "missing_fields: %s\n", strings.Join(report.Inventory.Missing, ", "))
+		if err != nil {
+			return err
+		}
+	}
 	if report.Banner != "" {
 		_, err = fmt.Fprintln(os.Stdout, report.Banner)
 		if err != nil {
@@ -90,6 +100,18 @@ func printReport(report matrix.OwnReport) error {
 		_, printErr := fmt.Fprintf(os.Stdout, "%s %s\n  %s\n  fix: %s\n", result.Verdict, result.Check, result.Evidence.Observed, result.Fix)
 		if printErr != nil {
 			return printErr
+		}
+	}
+	if len(report.NeededScenarios) > 0 {
+		_, err = fmt.Fprintln(os.Stdout, "needed_scenarios:")
+		if err != nil {
+			return err
+		}
+		for _, scenario := range report.NeededScenarios {
+			_, err = fmt.Fprintf(os.Stdout, "  %s\n", scenario)
+			if err != nil {
+				return err
+			}
 		}
 	}
 	return nil

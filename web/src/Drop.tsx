@@ -207,6 +207,20 @@ export default function Drop() {
               <span className="report-stat">{pending} pending</span>
             </div>
             <p>{label}. Failed checks name the span or log, the excerpt, and the fix. Checks the capture cannot decide stay unevaluated.</p>
+            <section className="report-inventory">
+              <h3>Fields in this capture</h3>
+              <p className="small-note">{report.inventory.records} records, {report.inventory.operation_records} operation records.</p>
+              {report.inventory.missing.length > 0 && <p>Missing: {report.inventory.missing.join(", ")}</p>}
+              {report.inventory.found.length > 0 && <p className="small-note">Found: {report.inventory.found.map((item) => `${item.name} (${item.records})`).join(", ")}</p>}
+            </section>
+            {report.neededScenarios.length > 0 && (
+              <section className="report-inventory">
+                <h3>Captures still needed</h3>
+                <ul>
+                  {report.neededScenarios.map((scenario) => <li key={scenario}>{scenario}</li>)}
+                </ul>
+              </section>
+            )}
             {groups.map((group) => (
               <section key={group.title} className="report-group">
                 <h3>{group.title}</h3>

@@ -39,8 +39,8 @@ func EvaluateOwn(files []OwnFile) []OwnResult {
 	if agent, archive := archiveAgent(index); agent != "" && archive {
 		return evaluateArchive(agent, index)
 	}
-	capturePath, capture := primaryCapture(index)
-	return evaluateCapture(detectAgent(capture), capturePath, capture, index)
+	results, _, _ := scoreUserFiles(files)
+	return results
 }
 
 func ownResult(check string, verdict Verdict, evidence Evidence, capture string, review bool) OwnResult {
@@ -125,7 +125,7 @@ func detectAgent(capture []byte) string {
 		return agentCodex
 	case strings.Contains(text, "gemini_cli."):
 		return agentGemini
-	case strings.Contains(text, "github.copilot.") || strings.Contains(text, "execute_tool"):
+	case strings.Contains(text, "github.copilot.") || strings.Contains(text, nameExecuteTool):
 		return agentCopilot
 	default:
 		return ""
@@ -329,11 +329,11 @@ func scenarioPresent(agent, check string, capture []byte) bool {
 	text := string(capture)
 	switch check {
 	case CheckInvisibleRetries:
-		return strings.Contains(text, "500") || strings.Contains(text, "api_error") || strings.Contains(text, "ModelCallError")
+		return strings.Contains(text, "500") || strings.Contains(text, nameAPIError) || strings.Contains(text, "ModelCallError")
 	case CheckResolvedCommand:
 		return strings.Contains(text, resolvedVariable) || strings.Contains(text, resolvedValue)
 	case CheckSubAgentUnlinked:
-		return strings.Contains(text, "spawn_agent") || strings.Contains(text, "agent_id") || strings.Contains(text, toolInvokeAgent) || strings.Contains(text, "agent_call")
+		return strings.Contains(text, "spawn_agent") || strings.Contains(text, "agent_id") || strings.Contains(text, toolInvokeAgent) || strings.Contains(text, nameAgentCall)
 	case CheckToolNoEffect:
 		return strings.Contains(text, decoyTool)
 	case CheckCachedUsageMiscounted:
@@ -395,7 +395,7 @@ func genericCost(records []evidenceRecord, evidence Evidence) (bool, bool, Evide
 	}
 	evidence.Observed = formatCount(withCost, len(records), "records contain a cost attribute")
 	if withCost == 0 {
-		evidence.MissingAttributes = []string{"gen_ai.usage.cost"}
+		evidence.MissingAttributes = []string{attrUsageCost}
 		if len(records) > 0 {
 			applyRecord(&evidence, &records[0])
 		}
@@ -405,7 +405,7 @@ func genericCost(records []evidenceRecord, evidence Evidence) (bool, bool, Evide
 
 func genericConversation(records []evidenceRecord, evidence Evidence) (bool, bool, Evidence) {
 	for _, record := range records {
-		if firstAttr(record, attrSessionID, "conversation.id", "gen_ai.conversation.id", "prompt_id", "session_id") != "" {
+		if firstAttr(record, attrSessionID, attrConversationID, attrGenAIConversation, "prompt_id", "session_id") != "" {
 			applyRecord(&evidence, &record)
 			evidence.Observed = describeRecord(record, 1)
 			return true, true, evidence

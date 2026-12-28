@@ -25,6 +25,9 @@ type otlpSpan struct {
 
 type otlpDocument struct {
 	ResourceSpans []struct {
+		Resource struct {
+			Attributes []otlpAttribute `json:"attributes"`
+		} `json:"resource"`
 		ScopeSpans []struct {
 			Spans []otlpSpan `json:"spans"`
 		} `json:"scopeSpans"`
@@ -51,7 +54,10 @@ func ParseSpans(data []byte) ([]Span, error) {
 		for _, resourceSpan := range document.ResourceSpans {
 			for _, scopeSpan := range resourceSpan.ScopeSpans {
 				for _, span := range scopeSpan.Spans {
-					attributes := make(map[string]string, len(span.Attributes))
+					attributes := make(map[string]string, len(resourceSpan.Resource.Attributes)+len(span.Attributes))
+					for _, attribute := range resourceSpan.Resource.Attributes {
+						attributes[attribute.Key] = attributeValueString(attribute.Value)
+					}
 					for _, attribute := range span.Attributes {
 						attributes[attribute.Key] = attributeValueString(attribute.Value)
 					}

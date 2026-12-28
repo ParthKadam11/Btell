@@ -31,6 +31,8 @@ Every PASS or FAIL must come from an archived live capture under `runs/`. A miss
 
 A user capture that lacks `gen_ai.*`, `coding_agent.*`, and the vendor dialects Btell already evaluates is also `NOT-EVALUATED`. Missing convention is not a FAIL.
 
+A user capture is scored from traces, logs, metrics, and resource attributes together. Always-on checks may FAIL when a required field is missing. Scenario checks stay `NOT-EVALUATED` until the capture contains that scenario, and the report names the capture still needed.
+
 ## Implementation
 
 1. Add the YAML file.

@@ -259,9 +259,9 @@ func scanKind(agent string, records []evidenceRecord) (string, string) {
 
 func costAttributeName(agent string) string {
 	if agent == agentCopilot {
-		return "github.copilot.cost"
+		return attrCopilotCost
 	}
-	return "gen_ai.usage.cost"
+	return attrUsageCost
 }
 
 func hasCost(record evidenceRecord) bool {
@@ -345,7 +345,7 @@ func preferredPermissionNames(agent string) []string {
 	case agentGemini:
 		return []string{geminiToolCallEvent}
 	default:
-		return []string{"permission", "execute_tool"}
+		return []string{"permission", nameExecuteTool}
 	}
 }
 
@@ -365,7 +365,7 @@ func preferredConversationNames(agent string) []string {
 func preferredUsageNames(agent string) []string {
 	switch agent {
 	case agentClaude:
-		return []string{spanLLMRequest, "api_error", "api_request"}
+		return []string{spanLLMRequest, nameAPIError, nameAPIRequest}
 	case agentCodex:
 		return []string{"codex.api_request", codexSSEEvent}
 	case agentGemini:
@@ -384,7 +384,7 @@ func preferredToolNames(agent string) []string {
 	case agentGemini:
 		return []string{geminiToolCallEvent}
 	default:
-		return []string{"execute_tool"}
+		return []string{nameExecuteTool}
 	}
 }
 
@@ -395,7 +395,7 @@ func preferredSubAgentNames(agent string) []string {
 	case agentCodex:
 		return []string{codexToolResultEvent}
 	case agentGemini:
-		return []string{"agent_call"}
+		return []string{nameAgentCall}
 	default:
 		return []string{toolInvokeAgent}
 	}
@@ -412,7 +412,7 @@ func missingFor(agent, check string, record evidenceRecord) []string {
 			return []string{attrSource}
 		}
 	case CheckConversationBoundaryMissing:
-		if firstAttr(record, attrSessionID, "conversation.id", "gen_ai.conversation.id", "prompt_id") == "" {
+		if firstAttr(record, attrSessionID, attrConversationID, attrGenAIConversation, "prompt_id") == "" {
 			return []string{attrSessionID}
 		}
 	}
@@ -441,14 +441,14 @@ func excerptOf(record evidenceRecord) string {
 
 func excerptAttrs(record evidenceRecord) string {
 	keys := []string{
-		attrDecision, attrSource, attrSuccess, "tool_name", "function_name", "gen_ai.tool.name",
-		attrSessionID, "conversation.id", "gen_ai.conversation.id", "prompt_id",
+		attrDecision, attrSource, attrSuccess, "tool_name", "function_name", attrToolName,
+		attrSessionID, attrConversationID, attrGenAIConversation, "prompt_id",
 		"input_tokens", "output_tokens", "input_token_count", "output_token_count",
 		"cache_read_tokens", "cached_token_count", "cached_content_token_count",
-		"gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens", "gen_ai.usage.cache_read.input_tokens",
-		"github.copilot.cost", "http.response.status_code", "status_code", "attempt",
+		attrUsageIn, attrUsageOut, "gen_ai.usage.cache_read.input_tokens",
+		attrCopilotCost, "http.response.status_code", "status_code", "attempt",
 		attrErrorType, "github.copilot.permission.result", "agent_id", "spanId",
-		attrFullCommand, attrCommand, "arguments", "function_args", "gen_ai.tool.call.arguments",
+		attrFullCommand, attrCommand, attrArguments, attrFunctionArgs, attrToolCallArguments,
 	}
 	var parts []string
 	for _, key := range keys {

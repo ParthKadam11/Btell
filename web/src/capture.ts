@@ -139,9 +139,9 @@ export function parseCapture(text: string, telemetry: boolean): Capture {
   const records: EvidenceRecord[] = [];
   if (!telemetry) return { records, text, documents };
 
-  function add(kind: EvidenceRecord["kind"], raw: Json) {
+  function add(kind: EvidenceRecord["kind"], raw: Json, resourceFields: Record<string, unknown> = {}) {
     if (!raw || typeof raw !== "object") return;
-    const fields = attributes(raw.attributes);
+    const fields = { ...resourceFields, ...attributes(raw.resource?.attributes), ...attributes(raw.attributes) };
     const body = decode(raw.body);
     const name = String(raw.name || raw.descriptor?.name || fields["event.name"] || raw.eventName ||
       (typeof body === "string" && body) || kind);
@@ -176,15 +176,15 @@ export function parseCapture(text: string, telemetry: boolean): Capture {
     });
   }
 
-  function addMetric(metric: Json) {
+  function addMetric(metric: Json, resourceFields: Record<string, unknown> = {}) {
     const container = metric.sum ?? metric.gauge ?? metric.histogram ?? metric.exponentialHistogram ?? metric;
     const points = container?.dataPoints ?? [];
     if (!points.length) {
-      add("Metric", metric);
+      add("Metric", metric, resourceFields);
       return;
     }
     for (const point of points) {
-      const fields = attributes(point.attributes);
+      const fields = { ...resourceFields, ...attributes(point.attributes) };
       const value = point.asInt ?? point.asDouble ?? point.value;
       if (value !== undefined) {
         if (value && typeof value === "object") {
@@ -210,18 +210,21 @@ export function parseCapture(text: string, telemetry: boolean): Capture {
   for (const doc of documents) {
     if (!doc || typeof doc !== "object") continue;
     for (const resource of doc.resourceSpans ?? []) {
+      const resourceFields = attributes(resource.resource?.attributes);
       for (const scope of resource.scopeSpans ?? []) {
-        for (const span of scope.spans ?? []) add("Span", span);
+        for (const span of scope.spans ?? []) add("Span", span, resourceFields);
       }
     }
     for (const resource of doc.resourceLogs ?? []) {
+      const resourceFields = attributes(resource.resource?.attributes);
       for (const scope of resource.scopeLogs ?? []) {
-        for (const log of scope.logRecords ?? []) add("Log", log);
+        for (const log of scope.logRecords ?? []) add("Log", log, resourceFields);
       }
     }
     for (const resource of doc.resourceMetrics ?? []) {
+      const resourceFields = attributes(resource.resource?.attributes);
       for (const scope of resource.scopeMetrics ?? []) {
-        for (const metric of scope.metrics ?? []) addMetric(metric);
+        for (const metric of scope.metrics ?? []) addMetric(metric, resourceFields);
       }
     }
     if (!doc.resourceSpans && !doc.resourceLogs && !doc.resourceMetrics && (doc.name || doc.descriptor)) {

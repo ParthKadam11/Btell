@@ -56,13 +56,15 @@ Btell scores a capture when it finds at least one of these conventions:
 - `coding_agent.*` attributes
 - the vendor dialects already in the published matrix: `claude_code.*`, `codex.*`, `gemini_cli.*`, and `github.copilot.*`
 
-The report header prints `checks_version` and the conventions it detected, for example `detected: gen_ai, coding_agent`.
+The report header prints `checks_version` and the conventions it detected, for example `detected: gen_ai, coding_agent`. It also lists the fields found in the capture and the extra scenario captures still needed.
+
+Always-on checks can PASS or FAIL from one capture: conversation identifiers, token counts, cached-token fields, and cost. Permission, retry, command, tool-effect, sub-agent, and emitter-off checks stay NOT-EVALUATED until the capture contains that scenario.
 
 ## Troubleshooting
 
 **The report shows a banner and 13 NOT-EVALUATED results.** The capture has records, but none of the supported conventions. That is not a FAIL. Export OpenTelemetry with `gen_ai` or `coding_agent` attributes, or drop a capture from one of the four published agents.
 
-**A check is NOT-EVALUATED on a supported capture.** The file does not contain the scenario that check needs. A single smoke capture cannot decide every dedicated check. Drop the folder of scenario captures, or use the Codex example, which loads the matching published set.
+**A check is NOT-EVALUATED on a supported capture.** The file does not contain the scenario that check needs. A normal model-call capture cannot decide a denial, retry, expanded command, tool effect, or sub-agent. The report names the capture still needed. Drop that scenario file, or use the Codex example, which loads the matching published set.
 
 **A check is FAIL.** The convention is present and the deciding record is missing the required attribute or correlation. The card names that record and the fix.
 

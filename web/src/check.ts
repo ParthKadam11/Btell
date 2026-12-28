@@ -1,5 +1,6 @@
 import { parseCapture } from "./capture";
 import type { EvidenceRecord } from "./capture";
+import { scoreUserFiles, type Inventory } from "./score";
 import type { Evidence, OwnFile, OwnResult, Verdict } from "./types";
 
 const checks = [
@@ -448,26 +449,7 @@ function evaluateDedicated(agent: string, check: string, raw: string, meta: Meta
   return pending(check, "no dedicated evaluator exists for this check", capture);
 }
 
-function evaluateGeneric(check: string, raw: string, capture: string): OwnResult {
-  const records = recordsOf(raw);
-  if (!records.length) return failedCapture(check, capture);
-  if (check === "emitter-off-empty") return pending(check, "this capture contains telemetry, so the emitter-off scenario was not run", capture);
-  if (check === "cost-attribute-missing") {
-    const hit = records.find(hasCost);
-    return hit ? result(check, "PASS", evidenceOf(hit, excerpt(hit)), capture) : result(check, "FAIL", evidenceOf(records[0], `0 of ${records.length} records contain a cost attribute`, ["gen_ai.usage.cost"]), capture);
-  }
-  if (check === "conversation-boundary-missing") {
-    const hit = records.find((record) => field(record, "session.id", "conversation.id", "gen_ai.conversation.id", "prompt_id"));
-    return hit ? result(check, "PASS", evidenceOf(hit, excerpt(hit)), capture) : result(check, "FAIL", evidenceOf(records[0], "0 records contain a conversation or session identifier", ["session.id"]), capture);
-  }
-  if (check === "approval-gated-no-decision") {
-    const hit = records.find((record) => text(record.fields.decision) || text(record.fields["github.copilot.permission.result"]) || record.name.toLowerCase().includes("decision"));
-    return hit ? result(check, "PASS", evidenceOf(hit, excerpt(hit)), capture) : result(check, "FAIL", evidenceOf(records[0], "0 records contain a permission decision", ["decision"]), capture);
-  }
-  return pending(check, "this capture does not contain the scenario this check needs", capture);
-}
-
-export const CHECKS_VERSION = "1";
+export const CHECKS_VERSION = "2";
 
 const missingConventionNote = "required gen_ai or coding_agent convention is missing";
 const missingConventionBanner = "No gen_ai or coding_agent attributes were found. These checks are NOT-EVALUATED until the capture uses a supported convention.";
@@ -476,6 +458,8 @@ export type OwnReport = {
   checksVersion: string;
   detected: string[];
   banner: string;
+  inventory: Inventory;
+  neededScenarios: string[];
   results: OwnResult[];
 };
 
@@ -505,16 +489,40 @@ function missingRequiredConvention(files: OwnFile[], detected: string[]) {
 
 export function evaluateReport(files: OwnFile[]): OwnReport {
   const detected = detectConventions(files);
+  const scored = scoreUserFiles(files);
   if (missingRequiredConvention(files, detected)) {
     const capture = files[0]?.path ?? "otlp.json";
     return {
       checksVersion: CHECKS_VERSION,
       detected,
       banner: missingConventionBanner,
+      inventory: scored.inventory,
+      neededScenarios: [],
       results: checks.map((check) => pending(check, missingConventionNote, capture)),
     };
   }
-  return { checksVersion: CHECKS_VERSION, detected, banner: "", results: evaluateOwn(files) };
+  const index = indexFiles(files);
+  const smoke = index.get("smoke/otlp.json");
+  const archive = Boolean(smoke && (index.get("retry-fail-success/otlp.json") || index.get("emitter-off/result.json")));
+  if (archive && smoke) {
+    const results = evaluateOwn(files);
+    return {
+      checksVersion: CHECKS_VERSION,
+      detected,
+      banner: "",
+      inventory: scored.inventory,
+      neededScenarios: [...new Set(results.filter((item) => item.verdict === "NOT-EVALUATED" && item.evidence.note).map((item) => item.evidence.note as string))],
+      results,
+    };
+  }
+  return {
+    checksVersion: CHECKS_VERSION,
+    detected,
+    banner: "",
+    inventory: scored.inventory,
+    neededScenarios: scored.needed,
+    results: scored.results,
+  };
 }
 
 export function evaluateOwn(files: OwnFile[]): OwnResult[] {
@@ -548,10 +556,7 @@ export function evaluateOwn(files: OwnFile[]): OwnResult[] {
     });
   }
 
-  const capture = index.get("otlp.json") ?? smoke ?? [...index.entries()].find(([name]) => name.endsWith("otlp.json") || name.endsWith(".jsonl"))?.[0] ?? files[0]?.path ?? "";
-  const raw = index.get(capture) ?? files[0]?.text ?? "";
-  const agent = detectAgent(raw);
-  return checks.map((check) => agent ? evaluateKnown(agent, check, capture, raw, usageOf(agent, index), metricMap(recordsOf(raw))) : evaluateGeneric(check, raw, capture));
+  return scoreUserFiles(files).results;
 }
 
 export function checkCommand(file: string, check: string) {

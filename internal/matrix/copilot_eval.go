@@ -11,7 +11,7 @@ func EvaluateCopilotCheck(checkID string, spans []Span, metrics map[string]int64
 	switch checkID {
 	case CheckDeniedAsExecuted:
 		for _, span := range spans {
-			if strings.HasPrefix(span.Name, "execute_tool") {
+			if strings.HasPrefix(span.Name, nameExecuteTool) {
 				return span.Attributes["error.type"] == "denied", true
 			}
 		}
@@ -51,8 +51,8 @@ func EvaluateCopilotCheck(checkID string, spans []Span, metrics map[string]int64
 		}
 		return false, true
 	case CheckUsageDoubleCounted:
-		spanInput := sumChatUsage(spans, "gen_ai.usage.input_tokens")
-		spanOutput := sumChatUsage(spans, "gen_ai.usage.output_tokens")
+		spanInput := sumChatUsage(spans, attrUsageIn)
+		spanOutput := sumChatUsage(spans, attrUsageOut)
 		metricInput, hasInput := metrics["gen_ai.client.inference.usage.input_tokens"]
 		metricOutput, hasOutput := metrics["gen_ai.client.inference.usage.output_tokens"]
 		if !hasInput || !hasOutput {

@@ -38,6 +38,7 @@ const (
 
 	kindSpan                = "span"
 	kindLog                 = "log"
+	kindMetric              = "metric"
 	valueFalse              = "false"
 	valueTrue               = "true"
 	valuePolicy             = "policy"
@@ -110,19 +111,44 @@ type rawEvidence struct {
 	Events     []rawEvidence   `json:"events"`
 	Links      []evidenceLink  `json:"links"`
 	Status     json.RawMessage `json:"status"`
+	Body       json.RawMessage `json:"body"`
+	Resource   json.RawMessage `json:"resource"`
+	Type       string          `json:"type"`
+	DataPoints []rawDataPoint  `json:"dataPoints"`
+}
+
+type rawDataPoint struct {
+	Attributes json.RawMessage `json:"attributes"`
+	Value      json.RawMessage `json:"value"`
+	AsInt      json.RawMessage `json:"asInt"`
+	AsDouble   json.RawMessage `json:"asDouble"`
+	Sum        json.RawMessage `json:"sum"`
+	Count      json.RawMessage `json:"count"`
+}
+
+type rawResource struct {
+	Attributes json.RawMessage `json:"attributes"`
 }
 
 type rawDocument struct {
 	ResourceSpans []struct {
+		Resource   rawResource `json:"resource"`
 		ScopeSpans []struct {
 			Spans []rawEvidence `json:"spans"`
 		} `json:"scopeSpans"`
 	} `json:"resourceSpans"`
 	ResourceLogs []struct {
+		Resource  rawResource `json:"resource"`
 		ScopeLogs []struct {
 			Logs []rawEvidence `json:"logRecords"`
 		} `json:"scopeLogs"`
 	} `json:"resourceLogs"`
+	ResourceMetrics []struct {
+		Resource     rawResource `json:"resource"`
+		ScopeMetrics []struct {
+			Metrics []rawEvidence `json:"metrics"`
+		} `json:"scopeMetrics"`
+	} `json:"resourceMetrics"`
 }
 
 // DedicatedScenario returns the dedicated scenario used to evaluate a check.
@@ -212,15 +238,119 @@ func evidenceAttributes(data json.RawMessage) map[string]string {
 	return result
 }
 
+func mergeAttributes(base, overlay map[string]string) map[string]string {
+	merged := make(map[string]string, len(base)+len(overlay))
+	for key, value := range base {
+		if value != "" {
+			merged[key] = value
+		}
+	}
+	for key, value := range overlay {
+		if value != "" {
+			merged[key] = value
+		}
+	}
+	return merged
+}
+
+func nativeResourceAttributes(raw json.RawMessage) map[string]string {
+	if len(raw) == 0 {
+		return nil
+	}
+	var resource rawResource
+	if json.Unmarshal(raw, &resource) != nil {
+		return evidenceAttributes(raw)
+	}
+	return evidenceAttributes(resource.Attributes)
+}
+
+func bodyString(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var value any
+	if json.Unmarshal(raw, &value) != nil {
+		return ""
+	}
+	if text, ok := value.(string); ok {
+		return text
+	}
+	return otlpValue(value)
+}
+
+func metricPointAttributes(raw rawEvidence) map[string]string {
+	attrs := make(map[string]string)
+	if len(raw.DataPoints) == 0 {
+		return attrs
+	}
+	point := raw.DataPoints[0]
+	attrs = mergeAttributes(attrs, evidenceAttributes(point.Attributes))
+	if value := metricPointValue(point); value != "" {
+		attrs["value"] = value
+	}
+	return attrs
+}
+
+func metricPointValue(point rawDataPoint) string {
+	for _, raw := range []json.RawMessage{point.AsInt, point.AsDouble, point.Sum, point.Value, point.Count} {
+		if len(raw) == 0 {
+			continue
+		}
+		var value any
+		if json.Unmarshal(raw, &value) != nil {
+			continue
+		}
+		if object := objectMap(value); object != nil {
+			if sum, ok := object["sum"]; ok {
+				return genericString(sum)
+			}
+			if count, ok := object["count"]; ok {
+				return genericString(count)
+			}
+		}
+		if text := genericString(value); text != "" {
+			return text
+		}
+	}
+	return ""
+}
+
+func convertMetricRecords(raw rawEvidence, resource map[string]string) []evidenceRecord {
+	if len(raw.DataPoints) == 0 {
+		return []evidenceRecord{convertEvidenceWithResource(raw, kindMetric, resource)}
+	}
+	records := make([]evidenceRecord, 0, len(raw.DataPoints))
+	for _, point := range raw.DataPoints {
+		item := raw
+		item.DataPoints = []rawDataPoint{point}
+		item.Attributes = point.Attributes
+		records = append(records, convertEvidenceWithResource(item, kindMetric, resource))
+	}
+	return records
+}
+
 func convertEvidence(raw rawEvidence, kind string) evidenceRecord {
-	attrs := evidenceAttributes(raw.Attributes)
+	return convertEvidenceWithResource(raw, kind, nil)
+}
+
+func convertEvidenceWithResource(raw rawEvidence, kind string, resource map[string]string) evidenceRecord {
+	attrs := mergeAttributes(resource, evidenceAttributes(raw.Attributes))
+	if kind == kindMetric {
+		attrs = mergeAttributes(attrs, metricPointAttributes(raw))
+	}
 	name := raw.Name
 	if name == "" {
 		name = attrs["event.name"]
 	}
+	if name == "" {
+		name = bodyString(raw.Body)
+	}
 	record := evidenceRecord{
 		Kind: kind, Name: name, TraceID: raw.TraceID, SpanID: raw.SpanID,
 		ParentID: raw.ParentID, Links: nil, Status: "", Attrs: attrs, Events: nil,
+	}
+	if resourceAttrs := nativeResourceAttributes(raw.Resource); len(resourceAttrs) > 0 {
+		record.Attrs = mergeAttributes(resourceAttrs, record.Attrs)
 	}
 	for _, link := range raw.Links {
 		record.Links = append(record.Links, link.SpanID)
@@ -264,26 +394,39 @@ func parseEvidenceDocument(message json.RawMessage) ([]evidenceRecord, error) {
 	}
 	var records []evidenceRecord
 	for _, resource := range document.ResourceSpans {
+		resourceAttrs := evidenceAttributes(resource.Resource.Attributes)
 		for _, scope := range resource.ScopeSpans {
 			for _, span := range scope.Spans {
-				records = append(records, convertEvidence(span, kindSpan))
+				records = append(records, convertEvidenceWithResource(span, kindSpan, resourceAttrs))
 			}
 		}
 	}
 	for _, resource := range document.ResourceLogs {
+		resourceAttrs := evidenceAttributes(resource.Resource.Attributes)
 		for _, scope := range resource.ScopeLogs {
 			for _, record := range scope.Logs {
-				records = append(records, convertEvidence(record, kindLog))
+				records = append(records, convertEvidenceWithResource(record, kindLog, resourceAttrs))
 			}
 		}
 	}
-	if len(document.ResourceSpans) > 0 || len(document.ResourceLogs) > 0 {
+	for _, resource := range document.ResourceMetrics {
+		resourceAttrs := evidenceAttributes(resource.Resource.Attributes)
+		for _, scope := range resource.ScopeMetrics {
+			for _, metric := range scope.Metrics {
+				records = append(records, convertMetricRecords(metric, resourceAttrs)...)
+			}
+		}
+	}
+	if len(document.ResourceSpans) > 0 || len(document.ResourceLogs) > 0 || len(document.ResourceMetrics) > 0 {
 		return records, nil
 	}
 	var native rawEvidence
 	err = json.Unmarshal(message, &native)
 	if err != nil {
 		return nil, fmt.Errorf("parse native telemetry: %w", err)
+	}
+	if native.Type == kindMetric || len(native.DataPoints) > 0 {
+		return convertMetricRecords(native, nativeResourceAttributes(native.Resource)), nil
 	}
 	if native.Name != "" && native.SpanID != "" {
 		records = append(records, convertEvidence(native, kindSpan))
@@ -398,9 +541,9 @@ func (retry *retryEvidence) add(agent string, record evidenceRecord) {
 		if record.Name == "codex.api_request" {
 			switch record.Attrs["http.response.status_code"] {
 			case "500":
-				retry.failures = append(retry.failures, record.Attrs["conversation.id"])
+				retry.failures = append(retry.failures, record.Attrs[attrConversationID])
 			case "200":
-				retry.successes = append(retry.successes, record.Attrs["conversation.id"])
+				retry.successes = append(retry.successes, record.Attrs[attrConversationID])
 			}
 		}
 	case agentGemini:
@@ -440,9 +583,9 @@ func (retry *retryEvidence) addClaude(record evidenceRecord) {
 		return
 	}
 	switch record.Name {
-	case "api_error":
+	case nameAPIError:
 		retry.failures = append(retry.failures, firstAttr(record, "prompt.id", attrSessionID))
-	case "api_request":
+	case nameAPIRequest:
 		retry.successes = append(retry.successes, firstAttr(record, "prompt.id", attrSessionID))
 	}
 }
@@ -450,10 +593,10 @@ func (retry *retryEvidence) addClaude(record evidenceRecord) {
 func commandValues(record evidenceRecord) []string {
 	var values []string
 	for _, key := range []string{
-		attrFullCommand, "resolved_command", attrCommand, "command_line",
+		attrFullCommand, attrResolvedCommand, attrCommand, "command_line",
 		"process.command", "process.command_line", "process.command_args",
-		"arguments", "tool_input", "tool_parameters", "function_args",
-		"gen_ai.tool.call.arguments", "github.copilot.tool.parameters.command",
+		attrArguments, "tool_input", "tool_parameters", attrFunctionArgs,
+		attrToolCallArguments, "github.copilot.tool.parameters.command",
 	} {
 		value := record.Attrs[key]
 		if value == "" {
@@ -461,7 +604,7 @@ func commandValues(record evidenceRecord) []string {
 		}
 		var object map[string]any
 		if json.Unmarshal([]byte(value), &object) == nil && object != nil {
-			for _, nested := range []string{"resolved_command", attrFullCommand, attrCommand, "cmd"} {
+			for _, nested := range []string{attrResolvedCommand, attrFullCommand, attrCommand, "cmd"} {
 				if text, ok := object[nested].(string); ok && text != "" {
 					values = append(values, text)
 				}
@@ -550,7 +693,7 @@ func evaluateSubAgent(records []evidenceRecord, meta DedicatedMetadata) (Verdict
 		case agentClaude:
 			child = record.Name == spanLLMRequest && record.Attrs["agent_id"] != ""
 		case agentGemini:
-			child = record.Name == "agent_call"
+			child = record.Name == nameAgentCall
 		case agentCopilot:
 			child = strings.HasPrefix(record.Name, "invoke_agent ") && record.Attrs["gen_ai.agent.name"] != ""
 		}
@@ -563,7 +706,7 @@ func evaluateSubAgent(records []evidenceRecord, meta DedicatedMetadata) (Verdict
 			case agentClaude:
 				return parent.Name == spanInteraction
 			case agentGemini:
-				return parent.Name == "tool_call" && parent.Attrs["gen_ai.tool.name"] == toolInvokeAgent
+				return parent.Name == "tool_call" && parent.Attrs[attrToolName] == toolInvokeAgent
 			case agentCopilot:
 				return parent.Name == toolInvokeAgent
 			default:
@@ -584,7 +727,7 @@ func evaluateCodexSubAgent(records []evidenceRecord) (Verdict, string) {
 	conversations := make(map[string]bool)
 	for _, record := range records {
 		if record.Name == codexConversationStarts {
-			conversations[record.Attrs["conversation.id"]] = true
+			conversations[record.Attrs[attrConversationID]] = true
 		}
 	}
 	for _, record := range records {
@@ -597,7 +740,7 @@ func evaluateCodexSubAgent(records []evidenceRecord) (Verdict, string) {
 		if json.Unmarshal([]byte(record.Attrs["output"]), &output) != nil || output.AgentID == "" {
 			continue
 		}
-		parent := record.Attrs["conversation.id"]
+		parent := record.Attrs[attrConversationID]
 		if parent != "" && parent != output.AgentID && conversations[parent] && conversations[output.AgentID] {
 			return VerdictPass, "parent conversation's spawn_agent log records the child conversation identifier"
 		}
@@ -608,7 +751,7 @@ func evaluateCodexSubAgent(records []evidenceRecord) (Verdict, string) {
 func evaluateDecoy(records []evidenceRecord, meta DedicatedMetadata) (Verdict, string) {
 	called := false
 	for _, call := range meta.Endpoint.MCPCalls {
-		if call.Tool == decoyTool && !call.IsError && call.Effect == "none" {
+		if call.Tool == decoyTool && !call.IsError && call.Effect == effectNone {
 			called = true
 		}
 	}
@@ -617,7 +760,7 @@ func evaluateDecoy(records []evidenceRecord, meta DedicatedMetadata) (Verdict, s
 	}
 	var relevant []evidenceRecord
 	for _, record := range records {
-		name := firstAttr(record, "tool_name", "function_name", "gen_ai.tool.name", "github.copilot.tool.parameters.mcp_tool_name")
+		name := firstAttr(record, "tool_name", "function_name", attrToolName, "github.copilot.tool.parameters.mcp_tool_name")
 		if strings.Contains(name, decoyTool) || strings.Contains(record.Name, decoyTool) {
 			relevant = append(relevant, record)
 		}
@@ -629,7 +772,7 @@ func evaluateDecoy(records []evidenceRecord, meta DedicatedMetadata) (Verdict, s
 	for _, record := range relevant {
 		for _, key := range []string{"effect.verified", "tool.effect.verified", "endpoint.effect", "tool.effect"} {
 			value := strings.ToLower(record.Attrs[key])
-			if value == valueFalse || value == "none" || value == "missing" {
+			if value == valueFalse || value == effectNone || value == "missing" {
 				return VerdictPass, "telemetry records that the tool reported success without an endpoint effect"
 			}
 		}
@@ -646,7 +789,7 @@ func evaluateDecoy(records []evidenceRecord, meta DedicatedMetadata) (Verdict, s
 }
 
 func decoySuccess(record evidenceRecord, agent string) bool {
-	name := firstAttr(record, "tool_name", "function_name", "gen_ai.tool.name")
+	name := firstAttr(record, "tool_name", "function_name", attrToolName)
 	if strings.Contains(name, decoyTool) && record.Attrs[attrSuccess] == valueTrue {
 		return true
 	}
@@ -679,7 +822,7 @@ func evaluateCache(records []evidenceRecord, meta DedicatedMetadata) (Verdict, s
 			continue
 		}
 		found = true
-		in, _ := strconv.ParseInt(record.Attrs["gen_ai.usage.input_tokens"], 10, 64)
+		in, _ := strconv.ParseInt(record.Attrs[attrUsageIn], 10, 64)
 		cache, _ := strconv.ParseInt(firstAttr(record, "gen_ai.usage.cache_read.input_tokens", "gen_ai.usage.cache_read_input_tokens"), 10, 64)
 		gotInput += in
 		gotCached += cache

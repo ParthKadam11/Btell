@@ -1,10 +1,10 @@
 package matrix
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 )
 
 // LogRecord is one parsed OTLP log record with stringified attributes.
@@ -15,44 +15,58 @@ type LogRecord struct {
 
 type otlpLogDocument struct {
 	ResourceLogs []struct {
+		Resource struct {
+			Attributes []otlpAttribute `json:"attributes"`
+		} `json:"resource"`
 		ScopeLogs []struct {
 			LogRecords []struct {
-				Attributes []otlpAttribute `json:"attributes"`
+				Attributes []otlpAttribute    `json:"attributes"`
+				Body       otlpAttributeValue `json:"body"`
 			} `json:"logRecords"`
 		} `json:"scopeLogs"`
 	} `json:"resourceLogs"`
 }
 
-// ParseLogs parses multi-document OTLP JSON (one document per line) into log records.
+// ParseLogs parses OTLP JSON logs, including pretty-printed and newline-delimited documents.
 func ParseLogs(data []byte) ([]LogRecord, error) {
 	var records []LogRecord
-	scanner := bufio.NewScanner(bytes.NewReader(data))
-	scanner.Buffer(make([]byte, 0, scannerInitialBufferSize), scannerMaxBufferSize)
-	for scanner.Scan() {
-		line := bytes.TrimSpace(scanner.Bytes())
-		if len(line) == 0 {
-			continue
-		}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	for decoder.More() {
 		var document otlpLogDocument
-		err := json.Unmarshal(line, &document)
+		err := decoder.Decode(&document)
 		if err != nil {
-			continue
+			return nil, fmt.Errorf("parse OTLP logs: %w", err)
 		}
-		for _, resourceLog := range document.ResourceLogs {
-			for _, scopeLog := range resourceLog.ScopeLogs {
-				for _, logRecord := range scopeLog.LogRecords {
-					attributes := make(map[string]string, len(logRecord.Attributes))
-					for _, attribute := range logRecord.Attributes {
-						attributes[attribute.Key] = attributeValueString(attribute.Value)
-					}
-					records = append(records, LogRecord{Name: attributes["event.name"], Attributes: attributes})
-				}
+		records = append(records, logRecordsFromDocument(document)...)
+	}
+	return records, nil
+}
+
+func logRecordsFromDocument(document otlpLogDocument) []LogRecord {
+	var records []LogRecord
+	for _, resourceLog := range document.ResourceLogs {
+		resourceAttrs := make(map[string]string, len(resourceLog.Resource.Attributes))
+		for _, attribute := range resourceLog.Resource.Attributes {
+			resourceAttrs[attribute.Key] = attributeValueString(attribute.Value)
+		}
+		for _, scopeLog := range resourceLog.ScopeLogs {
+			for _, logRecord := range scopeLog.LogRecords {
+				records = append(records, logRecordFromOTLP(resourceAttrs, logRecord.Attributes, logRecord.Body))
 			}
 		}
 	}
-	scanErr := scanner.Err()
-	if scanErr != nil {
-		return nil, fmt.Errorf("scan OTLP logs: %w", scanErr)
+	return records
+}
+
+func logRecordFromOTLP(resourceAttrs map[string]string, raw []otlpAttribute, body otlpAttributeValue) LogRecord {
+	attributes := make(map[string]string, len(resourceAttrs)+len(raw))
+	maps.Copy(attributes, resourceAttrs)
+	for _, attribute := range raw {
+		attributes[attribute.Key] = attributeValueString(attribute.Value)
 	}
-	return records, nil
+	name := attributes["event.name"]
+	if name == "" && body.StringValue != nil {
+		name = *body.StringValue
+	}
+	return LogRecord{Name: name, Attributes: attributes}
 }
