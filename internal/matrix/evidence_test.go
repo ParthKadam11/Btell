@@ -73,12 +73,23 @@ func TestEvaluateOwnCodexArchiveMatchesPublishedSmokeChecks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read matrix: %v", err)
 	}
-	var rows []struct {
+	type publishedRow struct {
 		Agent   string         `json:"agent"`
 		Check   string         `json:"check"`
 		Verdict matrix.Verdict `json:"verdict"`
 	}
-	err = json.Unmarshal(published, &rows)
+	var rows []publishedRow
+	trimmed := strings.TrimSpace(string(published))
+	if strings.HasPrefix(trimmed, "[") {
+		err = json.Unmarshal(published, &rows)
+	} else {
+		var file struct {
+			ChecksVersion string         `json:"checks_version"`
+			Results       []publishedRow `json:"results"`
+		}
+		err = json.Unmarshal(published, &file)
+		rows = file.Results
+	}
 	if err != nil {
 		t.Fatalf("parse matrix: %v", err)
 	}

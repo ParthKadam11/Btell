@@ -1,5 +1,7 @@
 # Btell
 
+[![matrix 33/52](https://img.shields.io/badge/matrix-33%2F52-blue)](https://parthkadam11.github.io/Btell/matrix)
+
 Btell checks coding-agent OpenTelemetry data. Drop a capture from your own harness and get a report of which checks fail, the span or log that decided each result, and a suggested fix. Any harness that emits OpenTelemetry works. No adapter is required.
 
 **[Drop a capture](https://parthkadam11.github.io/Btell/)** · **[What we found on the four biggest agents](https://parthkadam11.github.io/Btell/matrix)**
@@ -45,6 +47,28 @@ Change the agent or collector settings, export a new capture, and drop it again.
 The [matrix](https://parthkadam11.github.io/Btell/matrix) is the published result for Claude Code 2.1.178, Codex CLI 0.167.1, Gemini CLI 0.74.1, and GitHub Copilot CLI 1.0.129. It shows that the checks work. It is not the front door.
 
 A missing or empty capture never becomes PASS or FAIL.
+
+## Supported conventions
+
+Btell scores a capture when it finds at least one of these conventions:
+
+- `gen_ai.*` attributes
+- `coding_agent.*` attributes
+- the vendor dialects already in the published matrix: `claude_code.*`, `codex.*`, `gemini_cli.*`, and `github.copilot.*`
+
+The report header prints `checks_version` and the conventions it detected, for example `detected: gen_ai, coding_agent`.
+
+## Troubleshooting
+
+**The report shows a banner and 13 NOT-EVALUATED results.** The capture has records, but none of the supported conventions. That is not a FAIL. Export OpenTelemetry with `gen_ai` or `coding_agent` attributes, or drop a capture from one of the four published agents.
+
+**A check is NOT-EVALUATED on a supported capture.** The file does not contain the scenario that check needs. A single smoke capture cannot decide every dedicated check. Drop the folder of scenario captures, or use the Codex example, which loads the matching published set.
+
+**A check is FAIL.** The convention is present and the deciding record is missing the required attribute or correlation. The card names that record and the fix.
+
+**`btell check --fail-on FAIL` exits 1.** At least one check failed. NOT-EVALUATED does not trip `--fail-on FAIL`.
+
+Copy the example GitHub Action from [`examples/github-action.yml`](examples/github-action.yml). To add a check, follow [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Checks
 

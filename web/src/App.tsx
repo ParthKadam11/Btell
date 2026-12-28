@@ -3,7 +3,7 @@ import { Menu } from "@base-ui/react/menu";
 import {
   ArrowUpRight, Columns3, Download, List, Moon, Search, Sun, X,
 } from "lucide-react";
-import { loadReference, loadRows } from "./data";
+import { loadMatrix, loadReference } from "./data";
 import { Panels } from "./Panels";
 import type { Panel } from "./Panels";
 import { dateLabel, fieldSummary, keyOf } from "./reference";
@@ -69,6 +69,7 @@ function readMandatory() {
 function App() {
   const [initial] = useState(readFilters);
   const [rows, setRows] = useState<MatrixRow[]>([]);
+  const [checksVersion, setChecksVersion] = useState("");
   const [reference, setReference] = useState<Reference | null>(null);
   const [snapshotId, setSnapshotId] = useState<string | null>(hashSnapshot);
   const [panel, setPanel] = useState<Panel>(null);
@@ -93,14 +94,15 @@ function App() {
     let cancelled = false;
     setLoading(true);
     setError("");
-    Promise.all([loadRows(), loadReference()]).then(([loaded, details]) => {
+    Promise.all([loadMatrix(), loadReference()]).then(([loaded, details]) => {
       if (cancelled) return;
-      if (!Array.isArray(loaded)) throw new Error("The results file has an unexpected format.");
-      setRows(loaded);
+      if (!Array.isArray(loaded.rows)) throw new Error("The results file has an unexpected format.");
+      setRows(loaded.rows);
+      setChecksVersion(loaded.checks_version);
       setReference(details);
       setSnapshotId(hashSnapshot());
       const key = hashKey();
-      if (key) setSelected(loaded.find((row) => rowKey(row) === key) ?? null);
+      if (key) setSelected(loaded.rows.find((row) => rowKey(row) === key) ?? null);
       setLoading(false);
     }).catch((loadError: unknown) => {
       if (cancelled) return;
@@ -291,6 +293,7 @@ function App() {
           <div className="masthead-copy">
             <h1>What we found on the four biggest agents</h1>
             <p>Each result names the record, attribute, and count that decided it. Select a result for the captured fields.</p>
+            {checksVersion && <p className="capture-date">checks_version: {checksVersion}</p>}
             {reference && <p className="capture-date">
               Tests used predefined responses from a local model
               {testSystems.length === 1 ? ` on ${testSystems[0]}` : ""}.

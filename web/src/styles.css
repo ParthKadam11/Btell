@@ -173,6 +173,8 @@ summary { cursor: pointer; }
 .report-card-head { flex-wrap: wrap; }
 .drop-zone-active { border-color: var(--color-accent); background: var(--color-accent-subtle); }
 .drop-results { display: grid; gap: 0.75rem; }
+.report-meta { margin: 0; color: var(--color-text-secondary); font-size: 0.875rem; }
+.convention-banner { margin: 0; padding: 1rem; background: var(--color-subtle); border-radius: var(--radius-md); }
 .drop-next { color: var(--color-text-secondary); }
 .drop-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 .report-group { display: grid; gap: 0.75rem; }

@@ -9,8 +9,25 @@ async function loadJSON(name: string): Promise<unknown> {
   return response.json();
 }
 
+export type MatrixFile = {
+  checks_version: string;
+  rows: MatrixRow[];
+};
+
 export async function loadRows(): Promise<MatrixRow[]> {
-  return await loadJSON("results.json") as MatrixRow[];
+  return (await loadMatrix()).rows;
+}
+
+export async function loadMatrix(): Promise<MatrixFile> {
+  const value = await loadJSON("results.json");
+  if (Array.isArray(value)) {
+    return { checks_version: "", rows: value as MatrixRow[] };
+  }
+  if (value && typeof value === "object" && Array.isArray((value as { results?: unknown }).results)) {
+    const file = value as { checks_version?: string; results: MatrixRow[] };
+    return { checks_version: file.checks_version ?? "", rows: file.results };
+  }
+  throw new Error("The results file has an unexpected format.");
 }
 
 export async function loadReference(): Promise<Reference> {

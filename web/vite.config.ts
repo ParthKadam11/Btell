@@ -1,4 +1,4 @@
-import { copyFileSync, createReadStream, existsSync, promises as fs } from "node:fs";
+import { copyFileSync, createReadStream, existsSync, mkdirSync, promises as fs } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
@@ -61,11 +61,17 @@ function spaRoutes(): Plugin {
   return {
     name: "spa-routes",
     configureServer(server) { server.middlewares.use(middleware); },
-    configurePreviewServer(server) { server.middlewares.use(middleware); },
     closeBundle() {
-      const index = path.join(root, "web", "dist", "index.html");
+      const dist = path.join(root, "web", "dist");
+      const index = path.join(dist, "index.html");
       if (existsSync(index)) {
-        copyFileSync(index, path.join(root, "web", "dist", "404.html"));
+        copyFileSync(index, path.join(dist, "404.html"));
+        copyFileSync(index, path.join(dist, "matrix.html"));
+        const matrixDir = path.join(dist, "matrix");
+        if (!existsSync(matrixDir)) {
+          mkdirSync(matrixDir);
+        }
+        copyFileSync(index, path.join(matrixDir, "index.html"));
       }
     },
   };

@@ -47,7 +47,11 @@ jobs:
         run: npm run build
         working-directory: web
       - name: Keep client routes available
-        run: cp web/dist/index.html web/dist/404.html
+        run: |
+          cp web/dist/index.html web/dist/404.html
+          cp web/dist/index.html web/dist/matrix.html
+          mkdir -p web/dist/matrix
+          cp web/dist/index.html web/dist/matrix/index.html
       - name: Stage raw captures
         run: |
           mkdir -p web/dist/runs

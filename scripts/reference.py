@@ -894,7 +894,13 @@ def evidence_reason(row, detail, files):
 
 
 def generate(save_history=True):
-    rows = read_json("site/results.json", [])
+    payload = read_json("site/results.json", [])
+    if isinstance(payload, dict):
+        rows = payload.get("results", [])
+        checks_version = payload.get("checks_version") or "1"
+    else:
+        rows = payload
+        checks_version = "1"
     history = read_json("history/index.json", [])
     by_id = {s["id"]: s for s in history}
     current = {}
@@ -975,8 +981,9 @@ def generate(save_history=True):
 
     if save_history:
         write_json("history/index.json", history, compact=True)
-    write_json("site/results.json", rows, compact=True)
-    write_json("web/public/results.json", rows, compact=True)
+    published_rows = {"checks_version": checks_version, "results": rows}
+    write_json("site/results.json", published_rows, compact=True)
+    write_json("web/public/results.json", published_rows, compact=True)
     write_json("web/public/reference.json", {"current": current, "history": published}, compact=True)
     generic = [f'{row["agent"]}/{row["check"]}' for row in rows
                if row.get("reason", "") in {

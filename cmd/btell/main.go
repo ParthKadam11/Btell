@@ -15,8 +15,10 @@ import (
 )
 
 var (
-	errUsage        = errors.New("usage: btell check --capture <file-or-directory> [--check <id>] [--json]")
+	errUsage        = errors.New("usage: btell check --capture <file-or-directory> [--check <id>] [--json] [--fail-on FAIL]")
 	errUnknownCheck = errors.New("unknown check")
+	errUnknownFail  = errors.New("unknown --fail-on value")
+	errChecksFailed = errors.New("one or more checks failed")
 )
 
 func main() {
@@ -35,6 +37,7 @@ func run(args []string) error {
 	capture := flags.String("capture", "", "OTLP JSON file or directory of captures")
 	checkID := flags.String("check", "", "optional check id")
 	asJSON := flags.Bool("json", false, "print JSON results")
+	failOn := flags.String("fail-on", "", "exit 1 when any result matches this verdict")
 	err := flags.Parse(args[1:])
 	if err != nil {
 		return err
@@ -46,10 +49,10 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	results := matrix.EvaluateOwn(files)
+	report := matrix.EvaluateOwnReport(files)
 	if *checkID != "" {
-		filtered := results[:0]
-		for _, result := range results {
+		filtered := report.Results[:0]
+		for _, result := range report.Results {
 			if result.Check == *checkID {
 				filtered = append(filtered, result)
 			}
@@ -57,17 +60,51 @@ func run(args []string) error {
 		if len(filtered) == 0 {
 			return fmt.Errorf("%w: %s", errUnknownCheck, *checkID)
 		}
-		results = filtered
+		report.Results = filtered
 	}
 	if *asJSON {
 		encoder := json.NewEncoder(os.Stdout)
 		encoder.SetIndent("", "  ")
-		return encoder.Encode(results)
+		err = encoder.Encode(report)
+	} else {
+		err = printReport(report)
 	}
-	for _, result := range results {
+	if err != nil {
+		return err
+	}
+	return failIfNeeded(report.Results, *failOn)
+}
+
+func printReport(report matrix.OwnReport) error {
+	_, err := fmt.Fprintf(os.Stdout, "checks_version: %s\ndetected: %s\n", report.ChecksVersion, matrix.DetectedLabel(report.Detected))
+	if err != nil {
+		return err
+	}
+	if report.Banner != "" {
+		_, err = fmt.Fprintln(os.Stdout, report.Banner)
+		if err != nil {
+			return err
+		}
+	}
+	for _, result := range report.Results {
 		_, printErr := fmt.Fprintf(os.Stdout, "%s %s\n  %s\n  fix: %s\n", result.Verdict, result.Check, result.Evidence.Observed, result.Fix)
 		if printErr != nil {
 			return printErr
+		}
+	}
+	return nil
+}
+
+func failIfNeeded(results []matrix.OwnResult, failOn string) error {
+	if failOn == "" {
+		return nil
+	}
+	if !strings.EqualFold(failOn, string(matrix.VerdictFail)) {
+		return fmt.Errorf("%w: %s", errUnknownFail, failOn)
+	}
+	for _, result := range results {
+		if result.Verdict == matrix.VerdictFail {
+			return errChecksFailed
 		}
 	}
 	return nil

@@ -88,7 +88,10 @@ def short(value, limit):
 
 
 def show_matrix(args):
-    rows = json.loads(read_text(ROOT / "site" / "results.json"))
+    payload = json.loads(read_text(ROOT / "site" / "results.json"))
+    rows = payload["results"] if isinstance(payload, dict) else payload
+    if isinstance(payload, dict) and payload.get("checks_version"):
+        print("checks_version: " + payload["checks_version"])
     agents = list(dict.fromkeys(r["agent"] for r in rows))
     if args.details:
         for row in rows:

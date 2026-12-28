@@ -22,7 +22,7 @@ function route() {
     window.location.replace(url);
     return null;
   }
-  return rest === "matrix" ? "matrix" : "drop";
+  return rest === "matrix" || rest === "matrix/index.html" ? "matrix" : "drop";
 }
 
 const page = route();

@@ -113,7 +113,7 @@ func writeMatrix() error {
 		return fmt.Errorf("create results: %w", err)
 	}
 	encoder := json.NewEncoder(file)
-	encodeErr := encoder.Encode(rows)
+	encodeErr := encoder.Encode(encodeMatrix(rows))
 	closeErr := file.Close()
 	if encodeErr != nil {
 		return fmt.Errorf("encode results: %w", encodeErr)

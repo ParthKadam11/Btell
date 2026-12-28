@@ -1,0 +1,33 @@
+name: Btell check
+description: Check an OpenTelemetry capture against the Btell rule set
+inputs:
+  capture:
+    description: OTLP JSON file or directory of captures
+    required: true
+  fail-on:
+    description: Exit 1 when any result has this verdict
+    required: false
+    default: FAIL
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v6
+      with:
+        go-version: "1.26.12"
+    - name: Run btell check
+      shell: bash
+      env:
+        CAPTURE: ${{ inputs.capture }}
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        capture="$CAPTURE"
+        case "$capture" in
+          /*|[A-Za-z]:*) ;;
+          *) capture="$GITHUB_WORKSPACE/$capture" ;;
+        esac
+        cd "$GITHUB_ACTION_PATH"
+        if [ -n "$FAIL_ON" ]; then
+          go run ./cmd/btell check --capture "$capture" --fail-on "$FAIL_ON"
+        else
+          go run ./cmd/btell check --capture "$capture"
+        fi

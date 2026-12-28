@@ -1,0 +1,18 @@
+# Copy this workflow into the repository that produces the capture.
+name: Btell
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  btell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ParthKadam11/Btell@main
+        with:
+          capture: ./capture.json
+          fail-on: FAIL

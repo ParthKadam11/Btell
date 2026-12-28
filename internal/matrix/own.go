@@ -32,6 +32,9 @@ type OwnResult struct {
 
 // EvaluateOwn runs the 13 checks against a file or an agent archive.
 func EvaluateOwn(files []OwnFile) []OwnResult {
+	if missingRequiredConvention(files, DetectConventions(files)) {
+		return unevaluatedCapture(files)
+	}
 	index := indexOwnFiles(files)
 	if agent, archive := archiveAgent(index); agent != "" && archive {
 		return evaluateArchive(agent, index)

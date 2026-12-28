@@ -51,8 +51,7 @@ func requireCompleteMatrix() error {
 	if err != nil {
 		return fmt.Errorf("read generated matrix: %w", err)
 	}
-	var rows []matrixRow
-	err = json.Unmarshal(data, &rows)
+	rows, err := decodeMatrix(data)
 	if err != nil {
 		return fmt.Errorf("parse generated matrix: %w", err)
 	}

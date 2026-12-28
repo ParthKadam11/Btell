@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, Moon, Sun } from "lucide-react";
-import { checkCommand, evaluateOwn } from "./check";
+import { checkCommand, detectedLabel, evaluateReport } from "./check";
+import type { OwnReport } from "./check";
 import { categories, useTheme, VerdictBadge } from "./shared";
 import { checkTitle } from "./guide";
-import type { OwnFile, OwnResult } from "./types";
+import type { OwnFile } from "./types";
 import { unzip } from "./unzip";
 
 const matrixPath = `${import.meta.env.BASE_URL}matrix`;
@@ -49,7 +50,7 @@ async function readEntry(entry: FileSystemEntry, prefix = ""): Promise<OwnFile[]
 export default function Drop() {
   const { setTheme, resolved } = useTheme();
   useEffect(() => { document.title = "Btell · Test your harness"; }, []);
-  const [results, setResults] = useState<OwnResult[] | null>(null);
+  const [report, setReport] = useState<OwnReport | null>(null);
   const [label, setLabel] = useState("");
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
@@ -74,15 +75,15 @@ export default function Drop() {
 
   async function run(files: OwnFile[], name: string) {
     setError("");
-    setResults(null);
+    setReport(null);
     setLabel(name);
     try {
       if (!files.length) throw new Error("No OpenTelemetry files were found.");
       const expanded = await publishedArchive(files);
-      const next = evaluateOwn(expanded);
-      if (!next.length) throw new Error("The checks could not read this capture.");
+      const next = evaluateReport(expanded);
+      if (!next.results.length) throw new Error("The checks could not read this capture.");
       if (expanded !== files) setLabel(`${name} · published Codex CLI capture set`);
-      setResults(next);
+      setReport(next);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not read this capture.");
     }
@@ -117,6 +118,7 @@ export default function Drop() {
     }
   }
 
+  const results = report?.results ?? null;
   const failed = results?.filter((item) => item.verdict === "FAIL").length ?? 0;
   const groups = useMemo(() => categories.map((category) => ({
     title: category.title,
@@ -180,9 +182,12 @@ export default function Drop() {
           <button type="button" className="button" onClick={() => { void loadExample(); }}>Try the Codex CLI example</button>
         </div>
         {error && <p className="evidence-error" role="alert">{error}</p>}
-        {results && (
+        {results && report && (
           <section className="drop-results" aria-live="polite">
-            <h2>{failed} of 13 checks failed on your capture</h2>
+            <p className="report-meta">checks_version: {report.checksVersion}</p>
+            <p className="report-meta">detected: {detectedLabel(report.detected)}</p>
+            {report.banner && <p className="convention-banner" role="status">{report.banner}</p>}
+            <h2>{report.banner ? "This capture cannot be scored yet" : `${failed} of 13 checks failed on your capture`}</h2>
             <p>{label}. Failed checks name the span or log, the excerpt, and the fix. Checks the capture cannot decide stay unevaluated.</p>
             {groups.map((group) => (
               <section key={group.title} className="report-group">

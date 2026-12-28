@@ -1,0 +1,35 @@
+name: btell
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: bare capture
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Write a capture with no supported convention
+        shell: bash
+        run: |
+          printf '%s\n' '{"resourceSpans":[{"scopeSpans":[{"spans":[{"name":"chat","attributes":[{"key":"session.id","value":{"stringValue":"abc"}},{"key":"input_tokens","value":{"intValue":"12"}}]}]}]}]}' > "$RUNNER_TEMP/bare.json"
+      - uses: ./
+        with:
+          capture: ${{ runner.temp }}/bare.json
+          fail-on: FAIL
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.26.12"
+          cache: true
+      - name: Gate a published capture that fails
+        shell: bash
+        run: |
+          if go run ./cmd/btell check --capture runs/codex-cli/smoke/otlp.json --fail-on FAIL; then
+            echo "expected --fail-on FAIL to reject the Codex smoke capture"
+            exit 1
+          fi

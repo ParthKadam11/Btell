@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"os"
 	"testing"
 
@@ -38,10 +37,9 @@ evidence: test
 	if err != nil {
 		t.Fatalf("ReadFile: %v", err)
 	}
-	var rows []matrixRow
-	err = json.Unmarshal(contents, &rows)
+	rows, err := decodeMatrix(contents)
 	if err != nil {
-		t.Fatalf("Unmarshal: %v", err)
+		t.Fatalf("decodeMatrix: %v", err)
 	}
 	for _, row := range rows {
 		if row.Agent != "claude-code" && row.Verdict == matrix.VerdictPass {

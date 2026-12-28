@@ -467,7 +467,62 @@ function evaluateGeneric(check: string, raw: string, capture: string): OwnResult
   return pending(check, "this capture does not contain the scenario this check needs", capture);
 }
 
+export const CHECKS_VERSION = "1";
+
+const missingConventionNote = "required gen_ai or coding_agent convention is missing";
+const missingConventionBanner = "No gen_ai or coding_agent attributes were found. These checks are NOT-EVALUATED until the capture uses a supported convention.";
+
+export type OwnReport = {
+  checksVersion: string;
+  detected: string[];
+  banner: string;
+  results: OwnResult[];
+};
+
+export function detectConventions(files: OwnFile[]) {
+  const text = files.map((file) => file.text).join("\n");
+  return [
+    ["gen_ai", "gen_ai."],
+    ["coding_agent", "coding_agent."],
+    ["claude_code", "claude_code."],
+    ["codex", "codex."],
+    ["gemini_cli", "gemini_cli."],
+    ["github.copilot", "github.copilot."],
+  ].flatMap(([name, needle]) => text.includes(needle) ? [name] : []);
+}
+
+export function detectedLabel(detected: string[]) {
+  return detected.length ? detected.join(", ") : "none";
+}
+
+function missingRequiredConvention(files: OwnFile[], detected: string[]) {
+  if (detected.length) return false;
+  const index = indexFiles(files);
+  const capture = index.get("otlp.json") ?? index.get("smoke/otlp.json") ?? files[0]?.text ?? "";
+  if (detectAgent(capture)) return false;
+  return recordsOf(capture).length > 0;
+}
+
+export function evaluateReport(files: OwnFile[]): OwnReport {
+  const detected = detectConventions(files);
+  if (missingRequiredConvention(files, detected)) {
+    const capture = files[0]?.path ?? "otlp.json";
+    return {
+      checksVersion: CHECKS_VERSION,
+      detected,
+      banner: missingConventionBanner,
+      results: checks.map((check) => pending(check, missingConventionNote, capture)),
+    };
+  }
+  return { checksVersion: CHECKS_VERSION, detected, banner: "", results: evaluateOwn(files) };
+}
+
 export function evaluateOwn(files: OwnFile[]): OwnResult[] {
+  const detected = detectConventions(files);
+  if (missingRequiredConvention(files, detected)) {
+    const capture = files[0]?.path ?? "otlp.json";
+    return checks.map((check) => pending(check, missingConventionNote, capture));
+  }
   const index = indexFiles(files);
   const smoke = index.get("smoke/otlp.json");
   const archive = Boolean(smoke && (index.get("retry-fail-success/otlp.json") || index.get("emitter-off/result.json")));
