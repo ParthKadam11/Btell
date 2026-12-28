@@ -4,6 +4,7 @@ SHELL := /bin/sh
 
 matrix:
 	go run ./cmd/runner matrix
+	python scripts/reference.py
 
 site: matrix
 	python -m http.server 8080

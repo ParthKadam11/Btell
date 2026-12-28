@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { Dialog } from "@base-ui/react/dialog";
-import { Check, ChevronLeft, ChevronRight, Copy, Link2, X } from "lucide-react";
+import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Copy, Link2, X } from "lucide-react";
 import { Evidence } from "./Evidence";
-import { finding, requirements } from "./capture";
+import { fileUrl, finding, formatValue, requirements } from "./capture";
 import { agentName, checkTitle, guides } from "./guide";
 import { rowKey, VerdictBadge } from "./shared";
+import { collectorConfig, dateLabel, priorities, snapshotDetail } from "./reference";
+import type { ProofField, Reference } from "./reference";
 import type { MatrixRow } from "./types";
 
 type Props = {
@@ -13,12 +15,41 @@ type Props = {
   rows: MatrixRow[];
   navigation: MatrixRow[];
   agents: string[];
+  reference: Reference | null;
+  snapshotId: string | null;
+  mandatory: string[];
+  onToggleMandatory: (check: string) => void;
+  onSnapshot: (row: MatrixRow, id: string) => void;
   returnFocus: RefObject<HTMLElement | null>;
   onSelect: (row: MatrixRow) => void;
   onClose: () => void;
 };
 
-export function Details({ selected, rows, navigation, agents, returnFocus, onSelect, onClose }: Props) {
+function ProofFields({ fields }: { fields: ProofField[] }) {
+  return (
+    <dl className="evidence-fields">
+      {fields.map((field, index) => {
+        const text = field.missing ? "Missing" : formatValue(field.value);
+        return (
+          <div key={`${field.name}-${index}`}>
+            <dt dir="ltr">{field.name}</dt>
+            <dd dir="ltr">
+              {field.missing || text === "" ? <span className="empty-value">{field.missing ? "Missing" : "Empty"}</span>
+                : text.length > 500 ? (
+                  <details><summary>{text.slice(0, 240)}…</summary>{text}</details>
+                ) : text}
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
+
+export function Details({
+  selected, rows, navigation, agents, reference, snapshotId, mandatory,
+  onToggleMandatory, onSnapshot, returnFocus, onSelect, onClose,
+}: Props) {
   const [displayed, setDisplayed] = useState<MatrixRow | null>(selected);
   const [copyState, setCopyState] = useState<{ kind: string; ok: boolean; text: string } | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -28,9 +59,17 @@ export function Details({ selected, rows, navigation, agents, returnFocus, onSel
     if (selected) setDisplayed(selected);
     setCopyState(null);
     bodyRef.current?.scrollTo({ top: 0 });
-  }, [selected]);
+  }, [selected, snapshotId]);
 
-  const row = selected ?? displayed;
+  const current = selected ?? displayed;
+  const snapshot = current && reference
+    ? reference.history.find((item) => item.id === (snapshotId ?? reference.current[rowKey(current)]?.id)
+      && rowKey(item.row) === rowKey(current))
+    : undefined;
+  const unavailable = Boolean(snapshotId && reference && !snapshot);
+  const row = snapshot?.row ?? current;
+  const detail = snapshotDetail(reference, snapshot);
+  const historical = Boolean(row && snapshot && reference?.current[rowKey(row)]?.id !== snapshot.id);
 
   async function copy(kind: string, text: string, success: string) {
     try {
@@ -45,13 +84,27 @@ export function Details({ selected, rows, navigation, agents, returnFocus, onSel
   const index = row ? navigation.findIndex((item) => rowKey(item) === rowKey(row)) : -1;
   const previous = index > 0 ? navigation[index - 1] : undefined;
   const next = index >= 0 && index < navigation.length - 1 ? navigation[index + 1] : undefined;
+  const history = row && reference ? reference.history.filter((item) => rowKey(item.row) === rowKey(row)).slice().reverse() : [];
+  const collector = row && detail ? collectorConfig(row, detail) : "";
 
   function share() {
     if (!row) return;
     const url = new URL(window.location.href);
-    url.hash = `evidence=${rowKey(row)}`;
+    url.hash = `evidence=${rowKey(row)}${snapshot ? `&snapshot=${snapshot.id}` : ""}`;
     window.history.replaceState(null, "", url);
     void copy("link", url.toString(), "Link copied.");
+  }
+
+  function codeBlock(kind: string, text: string) {
+    return (
+      <div className="code-block">
+        <pre dir="ltr"><code>{text}</code></pre>
+        <button type="button" className="button button-small" onClick={() => void copy(kind, text, "Copied.")}>
+          {copyState?.kind === kind && copyState.ok ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+          {copyState?.kind === kind && copyState.ok ? "Copied" : "Copy"}
+        </button>
+      </div>
+    );
   }
 
   return (
@@ -69,14 +122,16 @@ export function Details({ selected, rows, navigation, agents, returnFocus, onSel
                 <header className="detail-header">
                   <div className="detail-heading">
                     <Dialog.Description className="detail-agent">
-                      {agentName(row.agent)} <span className="numeric">{row.agent_version || "Version unknown"}</span>
+                      {agentName(row.agent)} <span className="numeric">{unavailable ? "" : row.agent_version || "Version unknown"}</span>
                     </Dialog.Description>
                     <Dialog.Title className="detail-title">{checkTitle(row.check)}</Dialog.Title>
                   </div>
                   <div className="detail-controls">
-                    <button type="button" className="icon-button" onClick={share} aria-label="Copy link" title="Copy link">
-                      {copyState?.kind === "link" && copyState.ok ? <Check size={17} aria-hidden="true" /> : <Link2 size={17} aria-hidden="true" />}
-                    </button>
+                    {!unavailable && (
+                      <button type="button" className="icon-button" onClick={share} aria-label="Copy link" title="Copy link">
+                        {copyState?.kind === "link" && copyState.ok ? <Check size={17} aria-hidden="true" /> : <Link2 size={17} aria-hidden="true" />}
+                      </button>
+                    )}
                     <Dialog.Close ref={closeRef} className="icon-button" aria-label="Close result details">
                       <X size={19} aria-hidden="true" />
                     </Dialog.Close>
@@ -89,7 +144,7 @@ export function Details({ selected, rows, navigation, agents, returnFocus, onSel
                     if (!other) return null;
                     return (
                       <button type="button" key={agent} className="cross-agent-item"
-                        aria-current={other.agent === row.agent ? "true" : undefined}
+                        aria-current={other.agent === row.agent && !historical ? "true" : undefined}
                         onClick={() => onSelect(other)}>
                         <span>{agentName(agent)}</span>
                         <VerdictBadge verdict={other.verdict} />
@@ -99,46 +154,183 @@ export function Details({ selected, rows, navigation, agents, returnFocus, onSel
                 </div>
 
                 <div className="detail-body" ref={bodyRef}>
-                  <div className="detail-layout">
-                    <div className="detail-finding">
-                      <VerdictBadge verdict={row.verdict} />
-                      <p>{finding(row)}</p>
+                  {unavailable ? (
+                    <div className="state-panel" role="alert">
+                      <h2>This saved result is unavailable</h2>
+                      <button type="button" className="button button-primary" onClick={() => onSelect(current!)}>Open current result</button>
                     </div>
-                    <aside className="detail-aside">
-                      {requirements[row.check] && (
-                        <section>
-                          <h3>Requirement</h3>
-                          <p>{requirements[row.check]}</p>
-                        </section>
+                  ) : (
+                    <>
+                      {historical && current && (
+                        <div className="history-banner" role="status">
+                          <span>Historical result · {agentName(row.agent)} {row.agent_version} · {dateLabel(detail?.conditions.captured_at ?? "")}</span>
+                          <button type="button" className="text-button" onClick={() => onSelect(current)}>Open current result</button>
+                        </div>
                       )}
-                      {guide && row.verdict !== "PASS" && (
-                        <>
-                          <section>
-                            <h3>Impact</h3>
-                            <p>{guide.impact}</p>
-                          </section>
-                          <section className="recommendation">
-                            <h3>Workaround</h3>
-                            <p>{guide.action}</p>
-                          </section>
-                        </>
-                      )}
-                      {row.reproduce && (
-                        <details className="reproduce">
-                          <summary>Reproduce</summary>
-                          <code className="command" dir="ltr">{row.reproduce}</code>
-                          <button type="button" className="button button-small"
-                            onClick={() => void copy("command", row.reproduce ?? "", "Command copied.")}>
-                            {copyState?.kind === "command" && copyState.ok ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-                            {copyState?.kind === "command" && copyState.ok ? "Copied" : "Copy command"}
-                          </button>
-                        </details>
-                      )}
-                    </aside>
-                    <div className="detail-evidence">
-                      <Evidence key={rowKey(row)} row={row} />
-                    </div>
-                  </div>
+                      <div className="detail-layout">
+                        <div className="detail-finding">
+                          <div className="finding-meta">
+                            <VerdictBadge verdict={row.verdict} />
+                            {priorities[row.check] && <span>{priorities[row.check]}</span>}
+                            {detail && <span>{detail.conditions.os} · {dateLabel(detail.conditions.captured_at)}</span>}
+                          </div>
+                          <p>{detail?.finding || finding(row)}</p>
+                        </div>
+
+                        <aside className="detail-aside">
+                          {requirements[row.check] && (
+                            <section>
+                              <h3>Requirement</h3>
+                              <p>{requirements[row.check]}</p>
+                            </section>
+                          )}
+                          {detail?.notes.map((note) => (
+                            <section className="tradeoff" key={note}>
+                              <h3>Limitation</h3>
+                              <p>{note}</p>
+                            </section>
+                          ))}
+                          {guide && row.verdict !== "PASS" && (
+                            <section>
+                              <h3>Impact</h3>
+                              <p>{guide.impact}</p>
+                            </section>
+                          )}
+                          {detail && (
+                            <details className="reproduce" open>
+                              <summary>Test conditions</summary>
+                              <dl className="conditions">
+                                <div><dt>Scenario</dt><dd>{detail.conditions.scenario}</dd></div>
+                                <div><dt>Model</dt><dd>{detail.conditions.model}</dd></div>
+                                <div><dt>Mode</dt><dd>{detail.conditions.mode}</dd></div>
+                                <div><dt>Operating system</dt><dd title={detail.conditions.os_source}>{detail.conditions.os}</dd></div>
+                                <div>
+                                  <dt>{detail.conditions.date_source === "Archive commit date" ? "Archived" : "Captured"}</dt>
+                                  <dd title={detail.conditions.date_source}>{dateLabel(detail.conditions.captured_at)}</dd>
+                                </div>
+                              </dl>
+                              <h4 className="settings-title">Telemetry and test settings</h4>
+                              <dl className="settings">
+                                {Object.entries(detail.conditions.settings).map(([key, value]) => (
+                                  <div key={key}><dt dir="ltr">{key}</dt><dd dir="ltr">{value}</dd></div>
+                                ))}
+                              </dl>
+                              <p className="small-note">{detail.conditions.settings_source}.{" "}
+                                <a href={`https://github.com/ParthKadam11/Btell/blob/main/${detail.conditions.script}`} target="_blank" rel="noreferrer">Capture script</a>
+                              </p>
+                              {detail.conditions.os_source.startsWith("Inferred") && <p className="small-note">Operating system inferred from the Windows-specific capture script.</p>}
+                            </details>
+                          )}
+                          <label className="check-option">
+                            <input type="checkbox" checked={mandatory.includes(row.check)} onChange={() => onToggleMandatory(row.check)} />
+                            Mandatory check
+                          </label>
+                          {history.length > 0 && (
+                            <details className="reproduce">
+                              <summary>History ({history.length})</summary>
+                              <ul className="history-list">
+                                {history.map((item) => {
+                                  const itemDetail = snapshotDetail(reference, item);
+                                  return (
+                                    <li key={item.id}>
+                                      <button type="button" aria-current={item.id === snapshot?.id ? "true" : undefined}
+                                        onClick={() => onSnapshot(item.row, item.id)}>
+                                        <span>{item.row.agent_version} · {dateLabel(itemDetail?.conditions.captured_at ?? "")}</span>
+                                        <VerdictBadge verdict={item.row.verdict} />
+                                        {reference?.current[rowKey(row)]?.id === item.id && <span className="small-note">Current</span>}
+                                      </button>
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                            </details>
+                          )}
+                          {row.reproduce && (
+                            <details className="reproduce">
+                              <summary>Reproduce</summary>
+                              <code className="command" dir="ltr">{row.reproduce}</code>
+                              <button type="button" className="button button-small"
+                                onClick={() => void copy("command", row.reproduce ?? "", "Command copied.")}>
+                                {copyState?.kind === "command" && copyState.ok ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                                {copyState?.kind === "command" && copyState.ok ? "Copied" : "Copy command"}
+                              </button>
+                            </details>
+                          )}
+                        </aside>
+
+                        <div className="detail-evidence">
+                          <div className="evidence-section">
+                            {detail && (
+                              <>
+                                <section className="proof-section">
+                                  <h3>Evidence for this result</h3>
+                                  <p className="proof-rule">{detail.rule}</p>
+                                  {detail.comparison.length > 0 && (
+                                    <div className="table-scroll">
+                                      <table className="data-table">
+                                        <thead><tr><th scope="col">Field</th><th scope="col">Telemetry</th><th scope="col">{detail.comparison[0].source}</th></tr></thead>
+                                        <tbody>
+                                          {detail.comparison.map((item) => (
+                                            <tr key={item.label}><th scope="row"><code>{item.label}</code></th><td><code>{item.telemetry}</code></td><td><code>{item.other}</code></td></tr>
+                                          ))}
+                                        </tbody>
+                                      </table>
+                                    </div>
+                                  )}
+                                  {detail.records.length > 0 && (
+                                    <ul className="evidence-records">
+                                      {detail.records.map((record, recordIndex) => (
+                                        <li className="evidence-record proof-record" key={recordIndex}>
+                                          <div className="record-heading">
+                                            <code dir="ltr">{record.name}</code>
+                                            <span className="record-meta">{record.kind}{record.count ? ` × ${record.count}` : ""}</span>
+                                          </div>
+                                          <ProofFields fields={record.fields} />
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  )}
+                                  {row.check === "emitter-off-empty" && row.verdict === "FAIL" && (
+                                    <p className="missing-note">No OpenTelemetry was emitted during this test.</p>
+                                  )}
+                                  {detail.supporting.map((source) => (
+                                    <div className="supporting-record" key={source.path}>
+                                      <div className="record-heading">
+                                        <h4>{source.title}</h4>
+                                        <a href={fileUrl(snapshot?.files[source.path] ?? source.path)} target="_blank" rel="noreferrer">
+                                          Open file<ArrowUpRight size={13} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span>
+                                        </a>
+                                      </div>
+                                      <ProofFields fields={source.fields} />
+                                    </div>
+                                  ))}
+                                </section>
+
+                                <section className="usage-section">
+                                  <h3>{row.verdict === "PASS" ? "Using this data" : "Workaround"}</h3>
+                                  <p>{detail.usage}</p>
+                                  {detail.query && (
+                                    <details className="reproduce">
+                                      <summary>SQL query</summary>
+                                      <p className="small-note">For a normalized <code>telemetry</code> table with <code>kind</code>, <code>name</code>, and a map of <code>attributes</code>.</p>
+                                      {codeBlock("query", detail.query)}
+                                    </details>
+                                  )}
+                                  {collector && (
+                                    <details className="reproduce">
+                                      <summary>Collector configuration</summary>
+                                      {codeBlock("collector", collector)}
+                                    </details>
+                                  )}
+                                </section>
+                              </>
+                            )}
+                            <Evidence key={`${rowKey(row)}/${snapshot?.id ?? ""}`} row={row} files={snapshot?.files} />
+                          </div>
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 <footer className="detail-footer">

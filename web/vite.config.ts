@@ -10,8 +10,10 @@ const runs = path.join(root, "runs");
 
 function captures(): Plugin {
   const middleware = (request: import("node:http").IncomingMessage, response: import("node:http").ServerResponse, next: () => void) => {
-    const prefix = "/Btell/runs/";
     const pathname = (request.url ?? "").split("?")[0];
+    const historical = pathname.startsWith("/Btell/history/files/");
+    const prefix = historical ? "/Btell/history/files/" : "/Btell/runs/";
+    const runs = historical ? path.join(root, "history", "files") : path.join(root, "runs");
     if (!pathname.startsWith(prefix)) return next();
     let relative: string;
     try {

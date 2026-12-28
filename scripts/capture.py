@@ -736,7 +736,38 @@ def run_one(agent, scenario, force=False, timeout=90, debug=False):
                 item = event.get("item", {})
                 if event.get("type") == "item.completed" and item.get("type") == "command_execution" and item.get("exit_code") == 0:
                     command_output.append(item.get("aggregated_output", "").strip())
+        public_settings = {
+            key: value for key, value in env.items()
+            if key in {
+                "CLAUDE_CODE_ENABLE_TELEMETRY", "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA",
+                "OTEL_TRACES_EXPORTER", "OTEL_LOGS_EXPORTER", "OTEL_METRICS_EXPORTER",
+                "OTEL_LOG_TOOL_DETAILS", "OTEL_LOG_TOOL_CONTENT", "OTEL_LOG_USER_PROMPTS",
+                "GEMINI_TELEMETRY_ENABLED", "GEMINI_TELEMETRY_OTLP_PROTOCOL",
+                "GEMINI_TELEMETRY_USE_COLLECTOR", "GEMINI_TELEMETRY_LOG_PROMPTS",
+                "COPILOT_OTEL_ENABLED", "COPILOT_OFFLINE",
+                "OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT",
+            }
+        }
+        if agent == "copilot-cli":
+            public_settings["COPILOT_OTEL_FILE_EXPORTER_PATH"] = "otlp.json"
+        if agent == "codex-cli":
+            public_settings.update({
+                "otel.exporter": "otlp-http",
+                "otel.trace_exporter": "none",
+                "otel.metrics_exporter": "none",
+                "otel.log_user_prompt": "true",
+                "approval_policy": "never",
+                "sandbox": "workspace-write",
+                "features.multi_agent": "true",
+            })
+        if agent == "claude-code":
+            public_settings["permission mode"] = "bypassPermissions"
+        if agent == "gemini-cli":
+            public_settings["approval mode"] = "yolo"
+            if scenario == "policy-denial":
+                public_settings["policy"] = "Deny run_shell_command for echo btell_denied"
         meta = {
+            "settings": public_settings,
             "agent": agent,
             "agent_version": version,
             "scenario": scenario,
@@ -757,6 +788,8 @@ def run_one(agent, scenario, force=False, timeout=90, debug=False):
         if timed_out:
             summary += "; timed out"
         if usable and not debug:
+            from reference import preserve_directory
+            preserve_directory(destination)
             destination.mkdir(parents=True, exist_ok=True)
             for name in ("otlp.json", "meta.json", "agent.stdout", "agent.stderr", "mcp-calls.jsonl"):
                 source = out / name

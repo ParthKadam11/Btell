@@ -36,6 +36,8 @@ jobs:
           cache: true
       - name: Generate matrix data
         run: go run ./cmd/runner matrix --require-complete
+      - name: Generate evidence details
+        run: python3 scripts/reference.py
       - name: Copy matrix data
         run: cp site/results.json web/public/results.json
       - name: Install web dependencies
@@ -51,6 +53,10 @@ jobs:
           cp -r runs/codex-cli web/dist/runs/ || true
           cp -r runs/gemini-cli web/dist/runs/ || true
           cp -r runs/copilot-cli web/dist/runs/ || true
+          if [ -d history/files ]; then
+            mkdir -p web/dist/history
+            cp -r history/files web/dist/history/
+          fi
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
         with:

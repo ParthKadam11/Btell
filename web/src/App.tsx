@@ -3,7 +3,11 @@ import { Menu } from "@base-ui/react/menu";
 import {
   ArrowUpRight, Columns3, Download, List, Moon, Search, Sun, X,
 } from "lucide-react";
-import { loadRows } from "./data";
+import { loadReference, loadRows } from "./data";
+import { Panels } from "./Panels";
+import type { Panel } from "./Panels";
+import { dateLabel, fieldSummary, keyOf } from "./reference";
+import type { Reference } from "./reference";
 import { Details } from "./Details";
 import { finding } from "./capture";
 import { agentName, checkTitle, downloadRows, guides } from "./guide";
@@ -23,7 +27,7 @@ function matches(row: MatrixRow, query: string) {
 function hashKey() {
   const hash = window.location.hash;
   if (!hash.startsWith("#evidence=")) return null;
-  const value = hash.slice("#evidence=".length);
+  const value = hash.slice("#evidence=".length).split("&")[0];
   try {
     return decodeURIComponent(value);
   } catch {
@@ -31,16 +35,54 @@ function hashKey() {
   }
 }
 
+function hashSnapshot() {
+  const hash = window.location.hash;
+  if (!hash.startsWith("#evidence=")) return null;
+  return new URLSearchParams(hash.slice(1)).get("snapshot");
+}
+
+type Scope = "all" | "different" | "shared" | "mandatory";
+
+function readFilters() {
+  const params = new URLSearchParams(window.location.search);
+  const result = params.get("result") ?? "all";
+  const scope = params.get("scope") ?? "all";
+  return {
+    query: params.get("q") ?? "",
+    agent: params.get("agent") ?? "all",
+    category: params.get("category") ?? "all",
+    verdict: (allVerdicts.includes(result as Verdict) ? result : "all") as "all" | Verdict,
+    scope: (["different", "shared", "mandatory"].includes(scope) ? scope : "all") as Scope,
+    view: (params.get("view") === "list" ? "list" : "compare") as "compare" | "list",
+  };
+}
+
+function readMandatory() {
+  const params = new URLSearchParams(window.location.search);
+  let value = params.get("required");
+  if (value === null) {
+    try { value = localStorage.getItem("btell-mandatory"); } catch { /* Storage may be unavailable. */ }
+  }
+  return [...new Set((value ?? "").split(",").filter(Boolean))];
+}
+
 function App() {
+  const [initial] = useState(readFilters);
   const [rows, setRows] = useState<MatrixRow[]>([]);
+  const [reference, setReference] = useState<Reference | null>(null);
+  const [snapshotId, setSnapshotId] = useState<string | null>(hashSnapshot);
+  const [panel, setPanel] = useState<Panel>(null);
+  const [scope, setScope] = useState<Scope>(initial.scope);
+  const [mandatory, setMandatory] = useState<string[]>(readMandatory);
+  const [shareStatus, setShareStatus] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const [agent, setAgent] = useState("all");
-  const [category, setCategory] = useState("all");
-  const [verdict, setVerdict] = useState<"all" | Verdict>("all");
-  const [query, setQuery] = useState("");
-  const [view, setView] = useState<"compare" | "list">("compare");
+  const [agent, setAgent] = useState(initial.agent);
+  const [category, setCategory] = useState(initial.category);
+  const [verdict, setVerdict] = useState<"all" | Verdict>(initial.verdict);
+  const [query, setQuery] = useState(initial.query);
+  const [view, setView] = useState<"compare" | "list">(initial.view);
   const [selected, setSelected] = useState<MatrixRow | null>(null);
   const { setTheme, resolved } = useTheme();
   const searchRef = useRef<HTMLInputElement>(null);
@@ -50,10 +92,12 @@ function App() {
     let cancelled = false;
     setLoading(true);
     setError("");
-    loadRows().then((loaded) => {
+    Promise.all([loadRows(), loadReference()]).then(([loaded, details]) => {
       if (cancelled) return;
       if (!Array.isArray(loaded)) throw new Error("The results file has an unexpected format.");
       setRows(loaded);
+      setReference(details);
+      setSnapshotId(hashSnapshot());
       const key = hashKey();
       if (key) setSelected(loaded.find((row) => rowKey(row) === key) ?? null);
       setLoading(false);
@@ -68,11 +112,48 @@ function App() {
   useEffect(() => {
     const onHashChange = () => {
       const key = hashKey();
-      setSelected(key ? rows.find((row) => rowKey(row) === key) ?? null : null);
+      const id = hashSnapshot();
+      const archived = id ? reference?.history.find((item) => item.id === id && rowKey(item.row) === key)?.row : undefined;
+      setSnapshotId(id);
+      setSelected(key ? rows.find((row) => rowKey(row) === key) ?? archived ?? null : null);
     };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
-  }, [rows]);
+  }, [rows, reference]);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const values: Record<string, string> = {
+      q: query,
+      agent: agent === "all" ? "" : agent,
+      category: category === "all" ? "" : category,
+      result: verdict === "all" ? "" : verdict,
+      scope: scope === "all" ? "" : scope,
+      view: view === "compare" ? "" : view,
+      required: mandatory.join(","),
+    };
+    for (const [key, value] of Object.entries(values)) {
+      if (value || (key === "required" && url.searchParams.has("required"))) url.searchParams.set(key, value);
+      else url.searchParams.delete(key);
+    }
+    if (url.href !== window.location.href) window.history.replaceState(null, "", url);
+    setShareStatus("");
+  }, [query, agent, category, verdict, scope, view, mandatory]);
+
+  useEffect(() => {
+    const restore = () => {
+      const filters = readFilters();
+      setQuery(filters.query);
+      setAgent(filters.agent);
+      setCategory(filters.category);
+      setVerdict(filters.verdict);
+      setScope(filters.scope);
+      setView(filters.view);
+      setMandatory(readMandatory());
+    };
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -103,14 +184,29 @@ function App() {
     [agent, agents],
   );
   const availableCategories = useMemo(() => groupChecks([...new Set(rows.map((row) => row.check))]), [rows]);
+  const sharedGaps = useMemo(() => new Set([...new Set(rows.map((row) => row.check))].filter((check) => {
+    const items = rows.filter((row) => row.check === check);
+    return items.length === agents.length && items.every((row) => row.verdict === "FAIL");
+  })), [rows, agents]);
+  const differences = useMemo(() => new Set([...new Set(rows.map((row) => row.check))].filter((check) =>
+    new Set(rows.filter((row) => row.check === check).map((row) => row.verdict)).size > 1,
+  )), [rows]);
+
   const scoped = useMemo(() => rows.filter((row) => {
+    if (scope === "different" && !differences.has(row.check)) return false;
+    if (scope === "shared" && !sharedGaps.has(row.check)) return false;
+    if (scope === "mandatory" && !mandatory.includes(row.check)) return false;
     if (agent !== "all" && row.agent !== agent) return false;
     if (category !== "all") {
       const known = categories.find((item) => item.title === category);
       if (known ? !known.checks.includes(row.check) : categories.some((item) => item.checks.includes(row.check))) return false;
     }
-    return matches(row, query);
-  }), [rows, agent, category, query]);
+    if (matches(row, query)) return true;
+    const fields = fieldSummary(reference?.current[rowKey(row)]?.detail)
+      .flatMap((group) => [group.name, ...group.fields]).join(" ");
+    const combined = `${row.agent} ${agentName(row.agent)} ${checkTitle(row.check)} ${fields}`.toLowerCase();
+    return query.trim().toLowerCase().split(/\s+/).every((term) => combined.includes(term));
+  }), [rows, agent, category, query, scope, differences, sharedGaps, mandatory, reference]);
   const filtered = useMemo(
     () => scoped.filter((row) => verdict === "all" || row.verdict === verdict),
     [scoped, verdict],
@@ -122,7 +218,7 @@ function App() {
     ),
   ), [groups, filtered, visibleAgents]);
 
-  const hasFilters = agent !== "all" || category !== "all" || verdict !== "all" || query.trim() !== "";
+  const hasFilters = agent !== "all" || category !== "all" || verdict !== "all" || scope !== "all" || query.trim() !== "";
   const ready = !loading && !error;
   const unresolved = rows.filter((row) => row.verdict !== "PASS" && row.verdict !== "FAIL").length;
 
@@ -131,20 +227,41 @@ function App() {
     setCategory("all");
     setVerdict("all");
     setQuery("");
+    setScope("all");
+  }
+
+  function updateMandatory(checks: string[]) {
+    setMandatory(checks);
+    try { localStorage.setItem("btell-mandatory", checks.join(",")); } catch { /* Keep selection for this visit. */ }
+  }
+
+  function toggleMandatory(check: string) {
+    updateMandatory(mandatory.includes(check) ? mandatory.filter((item) => item !== check) : [...mandatory, check]);
   }
 
   function openRow(row: MatrixRow) {
     if (!selected) {
       returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     }
-    setSelected(row);
+    openSnapshot(row, reference?.current[rowKey(row)]?.id ?? null);
+  }
+
+  function openSnapshot(row: MatrixRow, id: string | null) {
+    if (!selected && !returnFocus.current?.isConnected) {
+      returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
+    const current = rows.find((item) => rowKey(item) === rowKey(row)) ?? row;
+    setPanel(null);
+    setSelected(current);
+    setSnapshotId(id);
     const url = new URL(window.location.href);
-    url.hash = `evidence=${rowKey(row)}`;
+    url.hash = `evidence=${rowKey(row)}${id ? `&snapshot=${id}` : ""}`;
     window.history.replaceState(null, "", url);
   }
 
   function closeRow() {
     setSelected(null);
+    setSnapshotId(null);
     if (window.location.hash.startsWith("#evidence=")) {
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
     }
@@ -169,7 +286,12 @@ function App() {
 
       <header className="masthead">
         <div className="container masthead-inner">
-          <h1>Coding-agent telemetry</h1>
+          <div className="masthead-copy">
+            <h1>Coding-agent telemetry</h1>
+            <p>Tested OpenTelemetry behavior of specific coding-agent versions, using scripted local models.</p>
+            {reference && <p className="capture-date">Latest capture: {dateLabel(Object.values(reference.current)
+              .map((item) => item.detail.conditions.captured_at).filter(Boolean).sort().at(-1) ?? "")}</p>}
+          </div>
           <div className="header-actions">
             <button type="button" className="icon-button theme-button"
               aria-label={resolved === "dark" ? "Switch to light theme" : "Switch to dark theme"}
@@ -222,7 +344,17 @@ function App() {
                   <span>{group.title}</span><span className="numeric">{group.checks.length}</span>
                 </button>
               ))}
+              <div className="secondary-nav">
+                <button type="button" onClick={() => setPanel("fields")}><span>Field mapping</span></button>
+                <button type="button" onClick={() => setPanel("history")}><span>History</span></button>
+                <button type="button" onClick={() => setPanel("coverage")}><span>Agent coverage</span></button>
+              </div>
             </nav>
+            <div className="mobile-secondary-nav">
+              <button type="button" className="text-button" onClick={() => setPanel("fields")}>Field mapping</button>
+              <button type="button" className="text-button" onClick={() => setPanel("history")}>History</button>
+              <button type="button" className="text-button" onClick={() => setPanel("coverage")}>Agent coverage</button>
+            </div>
 
             <section className="results-section" id="results" aria-label="Telemetry results">
               <div className="toolbar" role="search" aria-label="Filter results">
@@ -284,6 +416,15 @@ function App() {
                 </div>
                 <div className="view-actions">
                   {hasFilters && <button type="button" className="text-button" onClick={clearFilters}>Clear filters</button>}
+                  <button type="button" className="text-button" onClick={() => {
+                    const url = new URL(window.location.href);
+                    url.searchParams.set("required", mandatory.join(","));
+                    url.hash = "";
+                    navigator.clipboard.writeText(url.toString()).then(
+                      () => setShareStatus("View link copied."),
+                      () => { window.history.replaceState(null, "", url); setShareStatus("Copy the address from your browser."); },
+                    );
+                  }}>Copy view link</button>
                   <div className="segmented" role="group" aria-label="Display view">
                     <button type="button" aria-label="Matrix" title="Matrix" aria-pressed={view === "compare"} onClick={() => setView("compare")}>
                       <Columns3 size={16} aria-hidden="true" />
@@ -293,6 +434,20 @@ function App() {
                     </button>
                   </div>
                 </div>
+              </div>
+
+              <div className="scope-toolbar">
+                <label className="sr-only" htmlFor="scope-filter">Compare checks</label>
+                <select id="scope-filter" className="agent-select compact-select" value={scope} onChange={(event) => setScope(event.target.value as Scope)}>
+                  <option value="all">All comparisons</option>
+                  <option value="different">Differences between agents</option>
+                  <option value="shared">Gaps shared by all agents</option>
+                  <option value="mandatory">Mandatory checks only</option>
+                </select>
+                <button type="button" className="button button-small" onClick={() => setPanel("mandatory")}>
+                  Mandatory checks{mandatory.length ? ` (${mandatory.length})` : ""}
+                </button>
+                <span className="small-note" role="status">{shareStatus}</span>
               </div>
 
               <p className="sr-only" aria-live="polite">{filtered.length} {filtered.length === 1 ? "result" : "results"}</p>
@@ -312,13 +467,16 @@ function App() {
                         <th scope="col" className="check-column"><span className="table-agent">Check</span></th>
                         {visibleAgents.map((name) => {
                           const agentRows = rows.filter((row) => row.agent === name);
-                          const passed = agentRows.filter((row) => row.verdict === "PASS").length;
+                          const required = agentRows.filter((row) => mandatory.includes(row.check));
+                          const passed = required.filter((row) => row.verdict === "PASS").length;
                           return (
                             <th scope="col" key={name}>
                               <span className="table-agent">{agentName(name)}</span>
                               <span className="table-agent-meta numeric">
                                 <span>{versionOf(name) || "Unknown"}</span>
-                                <span>{passed}/{agentRows.length} passed</span>
+                                {required.length > 0 && <span className={passed === required.length ? "required-pass" : "required-fail"}>
+                                  {passed}/{required.length} mandatory passed
+                                </span>}
                               </span>
                             </th>
                           );
@@ -332,7 +490,18 @@ function App() {
                         </tr>
                         {group.checks.map((check) => (
                           <tr key={check} className="check-row">
-                            <th scope="row" className="check-column">{checkTitle(check)}</th>
+                            <th scope="row" className="check-column">
+                              <div className="check-label">
+                                <input type="checkbox" checked={mandatory.includes(check)} onChange={() => toggleMandatory(check)}
+                                  aria-label={`Require ${checkTitle(check)}`} title="Mandatory check" />
+                                <div>
+                                  {checkTitle(check)}
+                                  {sharedGaps.has(check) && <span className="check-note">Shared gap</span>}
+                                  {["resolved-command-not-template", "tool-success-did-nothing", "emitter-off-empty"].includes(check) &&
+                                    <span className="check-note">Context-dependent</span>}
+                                </div>
+                              </div>
+                            </th>
                             {visibleAgents.map((name) => {
                               const row = filtered.find((item) => item.agent === name && item.check === check);
                               return (
@@ -362,7 +531,11 @@ function App() {
                         <ul>
                           {group.checks.map((check) => (
                             <li key={check}>
-                              <h3>{checkTitle(check)}</h3>
+                              <h3><label className="check-option">
+                                <input type="checkbox" checked={mandatory.includes(check)} onChange={() => toggleMandatory(check)}
+                                  aria-label={`Require ${checkTitle(check)}`} />
+                                {checkTitle(check)}
+                              </label></h3>
                               <div className={visibleAgents.length === 1 ? "mobile-results single" : "mobile-results"}>
                                 {visibleAgents.map((name) => {
                                   const row = filtered.find((item) => item.agent === name && item.check === check);
@@ -393,7 +566,7 @@ function App() {
                             <button type="button" className="list-row" onClick={() => openRow(row)}>
                               <span className="list-main">
                                 <span className="list-title">{checkTitle(row.check)}</span>
-                                <span className="list-impact">{finding(row)}</span>
+                                <span className="list-impact">{reference?.current[rowKey(row)]?.detail.finding ?? finding(row)}</span>
                               </span>
                               <span className="list-agent">{agentName(row.agent)}</span>
                               <span className="list-status"><VerdictBadge verdict={row.verdict} /></span>
@@ -423,7 +596,12 @@ function App() {
         </a>
       </footer>
 
+      <Panels panel={panel} onClose={() => setPanel(null)} rows={rows} agents={agents} reference={reference}
+        mandatory={mandatory} setMandatory={updateMandatory}
+        onOpen={(row, id) => openSnapshot(row, id ?? reference?.current[keyOf(row)]?.id ?? null)} />
       <Details selected={selected} rows={rows} navigation={ordered} agents={agents}
+        reference={reference} snapshotId={snapshotId} mandatory={mandatory}
+        onToggleMandatory={toggleMandatory} onSnapshot={openSnapshot}
         returnFocus={returnFocus} onSelect={openRow} onClose={closeRow} />
     </div>
   );

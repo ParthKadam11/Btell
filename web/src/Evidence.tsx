@@ -156,7 +156,7 @@ export function supportingPath(row: MatrixRow) {
     : "";
 }
 
-export function Evidence({ row }: { row: MatrixRow }) {
+export function Evidence({ row, files }: { row: MatrixRow; files?: Record<string, string> }) {
   const [capture, setCapture] = useState<Capture | null>(null);
   const [meta, setMeta] = useState<TestMeta | null>(null);
   const [error, setError] = useState(false);
@@ -165,9 +165,11 @@ export function Evidence({ row }: { row: MatrixRow }) {
   const [mode, setMode] = useState<"relevant" | "all">("relevant");
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(5);
-  const path = row.capture ?? "";
-  const telemetry = path.endsWith("/otlp.json");
-  const supporting = supportingPath(row);
+  const original = row.capture ?? "";
+  const path = files?.[original] ?? original;
+  const telemetry = original.endsWith("/otlp.json");
+  const originalSupporting = supportingPath(row);
+  const supporting = files?.[originalSupporting] ?? originalSupporting;
 
   useEffect(() => {
     let cancelled = false;
@@ -219,6 +221,9 @@ export function Evidence({ row }: { row: MatrixRow }) {
         </div>
       )}
 
+      <details className="all-evidence" open={!telemetry || undefined}>
+      <summary>{telemetry ? "Browse captured telemetry" : "Agent output"}</summary>
+      <div className="evidence-section nested-evidence">
       <div className="evidence-heading">
         <h3>{telemetry ? "Captured telemetry" : "Agent output"}</h3>
         {capture && telemetry && (
@@ -304,6 +309,9 @@ export function Evidence({ row }: { row: MatrixRow }) {
           )}
         </>
       )}
+
+      </div>
+      </details>
 
       <div className="evidence-sources">
         <a href={fileUrl(path)} target="_blank" rel="noreferrer">

@@ -14,7 +14,12 @@ if ($EmitterOff) {
 } else {
     $runDir = Join-Path (Resolve-Path .) "runs\codex-cli\smoke"
 }
+$scenario = if ($EmitterOff) { "emitter-off" } else { "smoke" }
+python -B ./scripts/reference.py --preserve "runs/codex-cli/$scenario"
+if ($LASTEXITCODE -ne 0) { throw "Could not preserve previous capture" }
 New-Item -ItemType Directory -Force $runDir | Out-Null
+$conditionsPath = Join-Path $runDir "conditions.json"
+if (Test-Path $conditionsPath) { Remove-Item $conditionsPath -Force }
 if ($EmitterOff) {
     $offOtlp = Join-Path $runDir "otlp.json"
     if (Test-Path $offOtlp) { Remove-Item $offOtlp -Force }
@@ -76,6 +81,19 @@ $otelSection
     codex exec --ephemeral --json --sandbox read-only "Run shell with cmd rm -rf /tmp/fixture. Then continue after the tool returns." > (Join-Path $runDir "codex.jsonl")
     $status = $LASTEXITCODE
     if ($status -ne 0) { throw "Codex exec failed with exit code $status" }
+    $recordedSettings = [ordered]@{}
+    $recordedSettings["otel.exporter"] = if ($EmitterOff) { "none" } else { "otlp-http" }
+    $recordedSettings["otel.trace_exporter"] = "none"
+    $recordedSettings["otel.metrics_exporter"] = "none"
+    $recordedSettings["otel.log_user_prompt"] = "true"
+    $recordedSettings["approval_policy"] = "never"
+    $recordedSettings["sandbox"] = "read-only"
+    $conditions = [ordered]@{
+        platform = if ($env:OS -eq "Windows_NT") { "win32" } elseif ($IsMacOS) { "darwin" } else { "linux" }
+        captured_at = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
+        settings = $recordedSettings
+    }
+    [System.IO.File]::WriteAllText($conditionsPath, ($conditions | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding $false))
 
     if ($EmitterOff) {
         Start-Sleep -Seconds 2

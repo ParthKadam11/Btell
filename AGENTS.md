@@ -9,6 +9,7 @@ Use local stub models for all agent captures. Do not use real-model APIs or reru
 - Read targeted source ranges. Raw captures in `runs/`, generated `site/results.json`, `web/dist/`, and `web/node_modules/` are poor starting points for reading.
 - `go run ./cmd/runner matrix --require-complete` regenerates results offline from archived captures and fails if any row lacks PASS or FAIL.
 - `python scripts/capture.py` captures missing dedicated scenarios and reuses existing archives.
+- After regenerating the matrix, run `python scripts/reference.py` and retain `history/` to preserve shared result links.
 - During iteration, run `go test ./internal/<package>`. Run the full `scripts/check.ps1` once before finishing.
 
 ## Evidence rules

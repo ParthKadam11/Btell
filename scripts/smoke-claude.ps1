@@ -15,7 +15,12 @@ if ($EmitterOff) {
 } else {
     $runDir = Join-Path (Resolve-Path .) "runs\claude-code\smoke"
 }
+$scenario = if ($EmitterOff) { "emitter-off" } else { "smoke" }
+python -B ./scripts/reference.py --preserve "runs/claude-code/$scenario"
+if ($LASTEXITCODE -ne 0) { throw "Could not preserve previous capture" }
 New-Item -ItemType Directory -Force $runDir | Out-Null
+$conditionsPath = Join-Path $runDir "conditions.json"
+if (Test-Path $conditionsPath) { Remove-Item $conditionsPath -Force }
 $stubDir = Join-Path (Resolve-Path .) "runs\claude-code\smoke"
 if ($EmitterOff) {
     $offOtlp = Join-Path $runDir "otlp.json"
@@ -86,6 +91,18 @@ try {
     if ($status -ne 0) {
         throw "Claude Code smoke failed with exit code $status"
     }
+    $recordedSettings = [ordered]@{}
+    foreach ($name in @("CLAUDE_CODE_ENABLE_TELEMETRY", "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA", "OTEL_TRACES_EXPORTER", "OTEL_LOGS_EXPORTER", "OTEL_METRICS_EXPORTER", "OTEL_LOG_TOOL_DETAILS", "OTEL_LOG_TOOL_CONTENT")) {
+        $value = [Environment]::GetEnvironmentVariable($name, "Process")
+        if ($null -ne $value -and $value -ne "") { $recordedSettings[$name] = $value }
+    }
+    $recordedSettings["permission mode"] = "dontAsk"
+    $conditions = [ordered]@{
+        platform = if ($env:OS -eq "Windows_NT") { "win32" } elseif ($IsMacOS) { "darwin" } else { "linux" }
+        captured_at = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
+        settings = $recordedSettings
+    }
+    [System.IO.File]::WriteAllText($conditionsPath, ($conditions | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding $false))
 
     Get-Content (Join-Path $runDir "claude.json") -Raw | ConvertFrom-Json | Format-List
 

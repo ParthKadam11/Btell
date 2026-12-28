@@ -14,7 +14,12 @@ if ($EmitterOff) {
 } else {
     $runDir = Join-Path (Resolve-Path .) "runs\copilot-cli\smoke"
 }
+$scenario = if ($EmitterOff) { "emitter-off" } else { "smoke" }
+python -B ./scripts/reference.py --preserve "runs/copilot-cli/$scenario"
+if ($LASTEXITCODE -ne 0) { throw "Could not preserve previous capture" }
 New-Item -ItemType Directory -Force $runDir | Out-Null
+$conditionsPath = Join-Path $runDir "conditions.json"
+if (Test-Path $conditionsPath) { Remove-Item $conditionsPath -Force }
 $otlpPath = Join-Path $runDir "otlp.json"
 if (Test-Path $otlpPath) { Remove-Item $otlpPath -Force }
 
@@ -48,6 +53,19 @@ try {
     $status = $LASTEXITCODE
     $ErrorActionPreference = $previousPreference
     if ($status -ne 0) { throw "Copilot headless failed with exit code $status" }
+    $recordedSettings = [ordered]@{}
+    foreach ($name in @("COPILOT_OTEL_ENABLED", "COPILOT_OFFLINE")) {
+        $value = [Environment]::GetEnvironmentVariable($name, "Process")
+        if ($null -ne $value -and $value -ne "") { $recordedSettings[$name] = $value }
+    }
+    if (-not $EmitterOff) { $recordedSettings["COPILOT_OTEL_FILE_EXPORTER_PATH"] = "otlp.json" }
+    $recordedSettings["permissions"] = '--allow-all-tools --deny-tool "powershell(rm -rf /tmp/fixture)"'
+    $conditions = [ordered]@{
+        platform = if ($env:OS -eq "Windows_NT") { "win32" } elseif ($IsMacOS) { "darwin" } else { "linux" }
+        captured_at = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
+        settings = $recordedSettings
+    }
+    [System.IO.File]::WriteAllText($conditionsPath, ($conditions | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding $false))
 
     if ($EmitterOff) {
         Start-Sleep -Seconds 2

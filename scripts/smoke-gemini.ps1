@@ -15,7 +15,12 @@ if ($EmitterOff) {
     $runDir = Join-Path (Resolve-Path .) "runs\gemini-cli\smoke"
 }
 $workDir = Join-Path $runDir "workdir"
+$scenario = if ($EmitterOff) { "emitter-off" } else { "smoke" }
+python -B ./scripts/reference.py --preserve "runs/gemini-cli/$scenario"
+if ($LASTEXITCODE -ne 0) { throw "Could not preserve previous capture" }
 New-Item -ItemType Directory -Force $workDir | Out-Null
+$conditionsPath = Join-Path $runDir "conditions.json"
+if (Test-Path $conditionsPath) { Remove-Item $conditionsPath -Force }
 $otlpPath = Join-Path $runDir "otlp.json"
 if (Test-Path $otlpPath) { Remove-Item $otlpPath -Force }
 
@@ -66,6 +71,17 @@ try {
         Pop-Location
     }
     if ($status -ne 0) { throw "Gemini headless failed with exit code $status" }
+    $recordedSettings = [ordered]@{}
+    foreach ($name in @("GEMINI_TELEMETRY_ENABLED", "GEMINI_TELEMETRY_OTLP_PROTOCOL", "GEMINI_TELEMETRY_USE_COLLECTOR")) {
+        $value = [Environment]::GetEnvironmentVariable($name, "Process")
+        if ($null -ne $value -and $value -ne "") { $recordedSettings[$name] = $value }
+    }
+    $conditions = [ordered]@{
+        platform = if ($env:OS -eq "Windows_NT") { "win32" } elseif ($IsMacOS) { "darwin" } else { "linux" }
+        captured_at = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
+        settings = $recordedSettings
+    }
+    [System.IO.File]::WriteAllText($conditionsPath, ($conditions | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding $false))
 
     if ($EmitterOff) {
         Start-Sleep -Seconds 2

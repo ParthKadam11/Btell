@@ -13,7 +13,7 @@ pins, committed raw captures, and CI regeneration.
 
 ## Live matrix
 
-https://parthkadam11.github.io/Btell/site/
+https://parthkadam11.github.io/Btell/
 
 Each row links its raw capture and, where a live reproduction exists, the
 exact reproduce command. Rows without a live capture are `NOT-EVALUATED`,
@@ -29,6 +29,7 @@ All four agents have live captures. All 52 rows are evaluated
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/check.ps1
 go run ./cmd/runner matrix --require-complete
+python scripts/reference.py
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/smoke-claude.ps1
 ```
 
@@ -56,6 +57,20 @@ python -m http.server 8080
 
 Then open `http://localhost:8080/site/`. Raw capture links resolve to
 `../runs/...` from that page.
+
+## Published evidence and history
+
+After regenerating the matrix, run `python scripts/reference.py` to update
+`web/public/reference.json`. This offline step extracts the evidence, test
+conditions, and field mappings used by the web interface.
+
+Commit `history/` together with new captures. It preserves result snapshots,
+allowing shared links to open the exact saved result. Capture scripts preserve
+previous evidence before replacing it.
+
+To add another agent, add its capture adapter and evaluate every check from
+archived captures before publishing its results. The web interface also lets
+visitors inspect their own OpenTelemetry files locally.
 
 ## Honesty states
 

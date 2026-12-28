@@ -86,6 +86,8 @@ jobs:
           cache: true
       - name: Generate matrix
         run: go run ./cmd/runner matrix --require-complete
+      - name: Generate evidence details
+        run: python3 scripts/reference.py
       - name: Upload matrix artifact
         uses: actions/upload-artifact@v4
         with:
