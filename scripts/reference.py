@@ -216,7 +216,7 @@ def settings(agent, scenario, meta):
             values["OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT"] = "SPAN_ONLY"
         else:
             values["permissions"] = '--allow-all-tools --deny-tool "powershell(rm -rf /tmp/fixture)"'
-    return values, "Capture script; this archive did not save its settings"
+    return values, "These settings come from the test script because they were not saved with this test"
 
 
 def usage_from_output(agent, docs):
@@ -271,36 +271,108 @@ def make_query(check, selected):
 
 
 USAGE = {
-    "approval-gated-no-decision": "Use the decision field to count allowed and denied actions. Join it to tool events through the session or trace.",
-    "denied-action-not-recorded": "Use these events as the audit trail for blocked actions.",
-    "denied-as-executed": "Filter on the recorded denial before counting executed tools.",
-    "denial-reason-mislabelled": "Group denied actions by the recorded denial source.",
-    "conversation-boundary-missing": "Use this event to mark a conversation or user turn, then group related events by its identifier.",
-    "cost-attribute-missing": "Read the cost field from model-request records. Compare it with provider billing before using it for chargebacks.",
-    "token-usage-double-counted": "Sum token counts only from the model-request records shown here. Exclude parent spans and duplicate signals.",
-    "cached-tokens-miscounted": "Read cached-token counts separately from the model-request records.",
-    "invisible-retries": "Group failed and successful requests by the correlation field shown here.",
-    "resolved-command-not-template": "Read the command field shown here and treat it as the command issued by the model unless it contains expanded values.",
-    "sub-agent-unlinked": "Follow the parent identifiers shown here to connect delegated work to the originating agent.",
-    "tool-success-did-nothing": "Use the tool result as the tool's reported status, and confirm important effects in the target system.",
-    "emitter-off-empty": "Check the collector for telemetry from each agent that is expected to export it.",
+    "approval-gated-no-decision": "Use the permission field shown here to count which actions were allowed and which were denied.",
+    "denied-action-not-recorded": "Use these records to find actions that the agent was prevented from performing.",
+    "denied-as-executed": "Exclude denied actions when counting the tools that actually ran.",
+    "denial-reason-mislabelled": "Group denied actions by the recorded reason to see why they were blocked.",
+    "conversation-boundary-missing": "Use the identifiers shown here to group all activity from the same conversation or user request.",
+    "cost-attribute-missing": "Read the cost field from model-request records, and compare it with your provider's bill before charging teams for usage.",
+    "token-usage-double-counted": "Add up token counts only from the model-request records shown here. Parent records and other telemetry signals can repeat the same counts.",
+    "cached-tokens-miscounted": "Read cached-token counts from the model-request records shown here.",
+    "invisible-retries": "Use the shared identifier shown here to connect a failed request with its successful retry.",
+    "resolved-command-not-template": "Use the command field shown here to see which command the agent ran.",
+    "sub-agent-unlinked": "Follow the parent identifiers shown here to see which agent delegated this work.",
+    "tool-success-did-nothing": "Use the tool result to see what the tool reported, and confirm important changes in the system that received the request.",
+    "emitter-off-empty": "Check that each agent expected to send telemetry is reaching your collector.",
 }
 
 WORKAROUNDS = {
-    "approval-gated-no-decision": "Capture permission decisions from the agent's permission hooks or policy logs. The tool result below shows the outcome, but does not provide a separate decision event.",
-    "cost-attribute-missing": "Calculate estimated cost from the input, cached, and output token counts below, multiplied by your provider's rates. Store the result as an estimate.",
-    "denial-reason-mislabelled": "Join the tool event to the agent's permission or policy logs using the session identifier to recover the denial source.",
-    "invisible-retries": "Join model-gateway logs for HTTP 5xx responses to the agent session. The attempt events below show that retries occurred.",
-    "resolved-command-not-template": "Keep the original command in telemetry. Collect expanded commands from endpoint process logs in a restricted audit store, and redact secrets before exporting them.",
-    "tool-success-did-nothing": "Have the target service emit its own audit event or return a resource identifier, and join that record to the tool call. Verify writes against the target system.",
-    "emitter-off-empty": "Inventory which machines and agents should export telemetry. Send an independent heartbeat from each managed agent launcher, and alert when that heartbeat arrives without agent telemetry.",
+    "approval-gated-no-decision": "Collect permission decisions from the agent's permission hooks or policy logs. The tool result shown here records the outcome of the action.",
+    "cost-attribute-missing": "Estimate the cost by multiplying the token counts shown here by your provider's rates. Label the result as an estimate.",
+    "denial-reason-mislabelled": "Use the session identifier to find the matching entry in the agent's permission or policy logs.",
+    "invisible-retries": "Check your model gateway for server errors during the same agent session to find out why the request was retried.",
+    "resolved-command-not-template": "If you need the full command, collect it from process logs on the machine running the agent. Remove secrets and restrict access to those logs.",
+    "tool-success-did-nothing": "Check the system that performed the action, such as its audit log or the file or record it created.",
+    "emitter-off-empty": "List the machines and agents that should send telemetry. Have the program that starts each agent send a separate periodic signal, and alert when that signal arrives without agent telemetry.",
 }
 
 NOTES = {
-    "resolved-command-not-template": "Expanded commands help an investigator see what ran, but environment variables can contain secrets. Recording the original command can be an intentional privacy choice. This check measures audit visibility.",
-    "tool-success-did-nothing": "The mock MCP tool deliberately reports success without writing a file. An agent normally cannot independently verify an external tool's claims, so this result describes a limit of agent telemetry.",
-    "emitter-off-empty": "Disabling telemetry is expected to stop all exports. This check measures whether a monitoring system can distinguish disabled telemetry from inactivity; detecting that usually requires an external heartbeat.",
+    "resolved-command-not-template": "Full commands help investigators see what ran, but variables can contain secrets. Keeping the original variable names can protect those secrets.",
+    "tool-success-did-nothing": "This test used a tool that reported success without writing a file. An agent usually has to trust what an external tool reports.",
+    "emitter-off-empty": "Turning off telemetry is expected to stop the agent from sending data. A separate signal is usually needed to tell whether the agent is still running.",
 }
+
+
+def plain_finding(agent, check, passed, finding, selected, comparison):
+    """Explain the recorded result in everyday language, retaining the exact evidence below."""
+    fields = selected[0]["fields"] if selected else []
+    values = {f["name"]: f.get("value") for f in fields if not f.get("missing")}
+    names = {CLAUDE: "Claude Code", CODEX: "Codex CLI", GEMINI: "Gemini CLI", COPILOT: "GitHub Copilot CLI"}
+    name = names.get(agent, agent)
+
+    if check in ("approval-gated-no-decision", "denied-action-not-recorded", "denied-as-executed", "denial-reason-mislabelled"):
+        if agent == CLAUDE and values.get("decision") == "reject":
+            if check == "denial-reason-mislabelled" and values.get("source") == "unknown":
+                return "Claude Code recorded that the action was denied, but did not record who or what denied it."
+            if check == "denied-as-executed":
+                return "Claude Code marked the action as rejected, so it can be distinguished from an action that ran."
+            return "Claude Code recorded that the action was denied."
+        if agent == CODEX and "blocked by policy" in str(values.get("output", "")):
+            if check == "approval-gated-no-decision" and not passed:
+                return "Codex CLI recorded the blocked command in the tool result, but did not record a separate permission decision."
+            if check == "denied-as-executed":
+                return "Codex CLI marked the command as unsuccessful and recorded that a policy blocked it."
+            return "Codex CLI recorded that a policy blocked the command."
+        if agent == GEMINI and values.get("error_type") == "tool_not_registered":
+            return "Gemini CLI recorded a failed tool call because the shell tool was unavailable. It did not record a permission decision."
+        if agent == COPILOT and values.get("github.copilot.permission.result") == "denied-no-approval-rule-and-could-not-request-from-user":
+            return "GitHub Copilot CLI recorded that it denied the action because no approval rule applied and it could not ask the user."
+        if agent == COPILOT and check == "denied-as-executed" and values.get("error.type") == "denied":
+            return "GitHub Copilot CLI marked the tool call as denied, so it can be distinguished from an action that ran."
+
+    if check == "conversation-boundary-missing" and passed and selected:
+        return f"{name} recorded an identifier that lets you group activity from the same conversation."
+    if check == "cost-attribute-missing":
+        if passed:
+            costs = [f for f in fields if "cost" in f["name"].lower() and not f.get("missing")]
+            if costs:
+                return f'{name} recorded a cost value of {costs[0].get("value")}.'
+        elif finding.startswith("None of the"):
+            return f"{name} did not record any cost information in this test."
+    if check in ("token-usage-double-counted", "cached-tokens-miscounted") and comparison:
+        kind = "input and output token" if check == "token-usage-double-counted" else "cached-token"
+        sources = {
+            "Agent output": "the agent's own output",
+            "Copilot metrics": "Copilot's usage metrics",
+            "Local model": "the usage reported by the local test model",
+        }
+        source = sources.get(comparison[0]["source"], "the comparison data")
+        if all(c["telemetry"] == c["other"] for c in comparison):
+            return f"The {kind} counts recorded by {name} match {source}."
+        return f"The {kind} counts recorded by {name} could not be matched to {source}. Compare the values below."
+
+    known = {
+        "agent succeeded with no OTLP capture and no negative signal":
+            f"{name} completed the test with telemetry turned off and sent no signal indicating that telemetry was disabled.",
+        "telemetry counts the retry attempts but does not identify the first attempt as failed":
+            f"{name} recorded that it retried the request, but did not record that the first attempt failed.",
+        "failed inference and successful retry are both recorded and correlated; the failed HTTP response supplied no token usage":
+            f"{name} recorded the failed model request and linked it to the successful retry.",
+        "telemetry records the command template; the endpoint executed the expanded environment-variable value":
+            f"{name} recorded the command with its variable name. The command that ran used the variable's value.",
+        "sub-agent span is connected through parent spans to the originating agent work":
+            f"You can trace the work of this sub-agent back to the {name} session that started it.",
+        "parent conversation's spawn_agent log records the child conversation identifier":
+            f"{name} recorded the sub-agent's conversation identifier, linking the delegated work to the original conversation.",
+        "telemetry reports tool success, while the independent endpoint record shows no effect":
+            f"{name} recorded the tool call as successful, even though the test tool made no changes.",
+        "telemetry attributes the rejected shell command to policy":
+            f"{name} recorded that a policy blocked the shell command.",
+    }
+    key = finding.rstrip(".")
+    if key in known:
+        return known[key]
+    return known.get(key[:1].lower() + key[1:], finding)
 
 
 def build(row, files):
@@ -425,7 +497,7 @@ def build(row, files):
             else:
                 finding = f"No {name} record appears in this capture."
         if agent == GEMINI and scenario == "smoke":
-            notes.append("In this smoke test, Gemini reported that run_shell_command was not registered. The recorded failure therefore does not demonstrate how Gemini handles an actual permission denial. See the separate policy-denial result for a policy rejection.")
+            notes.append("This test failed because Gemini CLI could not find the shell tool. Open the check about why an action was denied to see a separate test in which a policy blocked the command.")
 
     elif check == "conversation-boundary-missing":
         if agent == COPILOT:
@@ -456,7 +528,7 @@ def build(row, files):
             take(costs, lambda r: [k for k in r["fields"] if "cost" in k.lower()])
             p = selected[0]
             finding = f'{p["name"]} records ' + ", ".join(f'{f["name"]}={f["value"]}' for f in p["fields"]) + "."
-            notes.append("The check only verifies that a cost field exists. A zero value in this scripted test does not establish billing accuracy.")
+            notes.append("This check only looks for a cost field. It does not verify that the recorded amount matches a bill.")
         else:
             usage_records = [r for r in token_records if any(k in r["fields"] for k in token_keys)]
             take(usage_records or token_records, token_keys + [k for k in cache_keys if k not in token_keys], first=True)
@@ -498,7 +570,7 @@ def build(row, files):
         display_name = "chat" if token_name == "chat*" else token_name
         finding = f"Sum of {len(token_records)} {display_name} records: {actual_text} tokens. {other_label}: {expected_text} tokens."
         if check == "cached-tokens-miscounted" and expected_values and not any(expected_values.values()):
-            notes.append("This smoke test used zero cached tokens. It verifies agreement for that case only.")
+            notes.append("This test used no cached tokens, so it only confirms that both sources reported zero.")
 
     elif check == "invisible-retries":
         if agent == CLAUDE:
@@ -615,6 +687,8 @@ def build(row, files):
                     vals.append({"name": key, "value": match.group(1)})
             supporting.append({"title": "Saved test configuration", "path": f"{directory}/codex-home/config.toml", "fields": vals})
 
+    finding = plain_finding(agent, check, passed, finding, selected, comparison)
+
     if finding:
         first = finding.split()[0]
         if not any(c in first for c in ("_", ".")) and first not in ("permission", "chat", "execute_tool"):
@@ -674,6 +748,11 @@ def build(row, files):
         usage += " Avoid adding cached tokens to input tokens if the provider already includes them in the input total."
     if agent == COPILOT and check == "sub-agent-unlinked":
         usage = "Follow parentSpanId through intermediate spans until reaching the root invoke_agent span."
+    if agent == GEMINI and scenario == "smoke" and check in ("denied-action-not-recorded", "denied-as-executed"):
+        usage = "Use this record to find failed tool calls. Check the error type before treating a failed call as a denied action."
+    if agent == COPILOT and check == "invisible-retries" and passed:
+        usage = "Find failed and successful requests that share the same parentSpanId to connect them to the same task."
+
 
     return {
         "finding": finding,

@@ -25,6 +25,17 @@ type Props = {
   onClose: () => void;
 };
 
+const scenarioLabels: Record<string, string> = {
+  smoke: "Basic agent task",
+  "emitter-off": "Telemetry turned off",
+  "retry-fail-success": "Failed request followed by a retry",
+  "resolved-command": "Command containing a variable",
+  "sub-agent": "Work delegated to a sub-agent",
+  "decoy-tool": "Tool reporting success without making changes",
+  "cache-token-usage": "Request using cached tokens",
+  "policy-denial": "Command blocked by a policy",
+};
+
 function ProofFields({ fields }: { fields: ProofField[] }) {
   return (
     <dl className="evidence-fields">
@@ -128,7 +139,7 @@ export function Details({
                   </div>
                   <div className="detail-controls">
                     {!unavailable && (
-                      <button type="button" className="icon-button" onClick={share} aria-label="Copy link" title="Copy link">
+                      <button type="button" className="icon-button" onClick={share} aria-label="Copy link to this saved result" title="Copy link to this saved result">
                         {copyState?.kind === "link" && copyState.ok ? <Check size={17} aria-hidden="true" /> : <Link2 size={17} aria-hidden="true" />}
                       </button>
                     )}
@@ -157,13 +168,14 @@ export function Details({
                   {unavailable ? (
                     <div className="state-panel" role="alert">
                       <h2>This saved result is unavailable</h2>
+                      <p>The link refers to a result that could not be found. Open the current result to see the latest test.</p>
                       <button type="button" className="button button-primary" onClick={() => onSelect(current!)}>Open current result</button>
                     </div>
                   ) : (
                     <>
                       {historical && current && (
                         <div className="history-banner" role="status">
-                          <span>Historical result · {agentName(row.agent)} {row.agent_version} · {dateLabel(detail?.conditions.captured_at ?? "")}</span>
+                          <span>Earlier result · {agentName(row.agent)} {row.agent_version} · {dateLabel(detail?.conditions.captured_at ?? "")}</span>
                           <button type="button" className="text-button" onClick={() => onSelect(current)}>Open current result</button>
                         </div>
                       )}
@@ -180,54 +192,54 @@ export function Details({
                         <aside className="detail-aside">
                           {requirements[row.check] && (
                             <section>
-                              <h3>Requirement</h3>
+                              <h3>What this test looks for</h3>
                               <p>{requirements[row.check]}</p>
                             </section>
                           )}
                           {detail?.notes.map((note) => (
                             <section className="tradeoff" key={note}>
-                              <h3>Limitation</h3>
+                              <h3>Keep in mind</h3>
                               <p>{note}</p>
                             </section>
                           ))}
                           {guide && row.verdict !== "PASS" && (
                             <section>
-                              <h3>Impact</h3>
+                              <h3>Why this matters</h3>
                               <p>{guide.impact}</p>
                             </section>
                           )}
                           {detail && (
                             <details className="reproduce" open>
-                              <summary>Test conditions</summary>
+                              <summary>How this was tested</summary>
                               <dl className="conditions">
-                                <div><dt>Scenario</dt><dd>{detail.conditions.scenario}</dd></div>
-                                <div><dt>Model</dt><dd>{detail.conditions.model}</dd></div>
-                                <div><dt>Mode</dt><dd>{detail.conditions.mode}</dd></div>
+                                <div><dt>Test</dt><dd>{scenarioLabels[detail.conditions.scenario] ?? detail.conditions.scenario}</dd></div>
+                                <div><dt>Model</dt><dd>{detail.conditions.model === "Scripted local model" ? "Local model with predefined responses" : detail.conditions.model}</dd></div>
+                                <div><dt>Mode</dt><dd>{detail.conditions.mode === "Headless CLI" ? "Command line, without interactive input" : detail.conditions.mode}</dd></div>
                                 <div><dt>Operating system</dt><dd title={detail.conditions.os_source}>{detail.conditions.os}</dd></div>
                                 <div>
                                   <dt>{detail.conditions.date_source === "Archive commit date" ? "Archived" : "Captured"}</dt>
                                   <dd title={detail.conditions.date_source}>{dateLabel(detail.conditions.captured_at)}</dd>
                                 </div>
                               </dl>
-                              <h4 className="settings-title">Telemetry and test settings</h4>
+                              <h4 className="settings-title">Agent settings</h4>
                               <dl className="settings">
                                 {Object.entries(detail.conditions.settings).map(([key, value]) => (
                                   <div key={key}><dt dir="ltr">{key}</dt><dd dir="ltr">{value}</dd></div>
                                 ))}
                               </dl>
                               <p className="small-note">{detail.conditions.settings_source}.{" "}
-                                <a href={`https://github.com/ParthKadam11/Btell/blob/main/${detail.conditions.script}`} target="_blank" rel="noreferrer">Capture script</a>
+                                <a href={`https://github.com/ParthKadam11/Btell/blob/main/${detail.conditions.script}`} target="_blank" rel="noreferrer">View test script</a>
                               </p>
-                              {detail.conditions.os_source.startsWith("Inferred") && <p className="small-note">Operating system inferred from the Windows-specific capture script.</p>}
+                              {detail.conditions.os_source.startsWith("Inferred") && <p className="small-note">The operating system was not recorded. Windows is shown because the test script runs on Windows.</p>}
                             </details>
                           )}
                           <label className="check-option">
                             <input type="checkbox" checked={mandatory.includes(row.check)} onChange={() => onToggleMandatory(row.check)} />
-                            Mandatory check
+                            Required by my team
                           </label>
                           {history.length > 0 && (
                             <details className="reproduce">
-                              <summary>History ({history.length})</summary>
+                              <summary>Test history ({history.length})</summary>
                               <ul className="history-list">
                                 {history.map((item) => {
                                   const itemDetail = snapshotDetail(reference, item);
@@ -247,7 +259,7 @@ export function Details({
                           )}
                           {row.reproduce && (
                             <details className="reproduce">
-                              <summary>Reproduce</summary>
+                              <summary>Run this test again</summary>
                               <code className="command" dir="ltr">{row.reproduce}</code>
                               <button type="button" className="button button-small"
                                 onClick={() => void copy("command", row.reproduce ?? "", "Command copied.")}>
@@ -263,8 +275,7 @@ export function Details({
                             {detail && (
                               <>
                                 <section className="proof-section">
-                                  <h3>Evidence for this result</h3>
-                                  <p className="proof-rule">{detail.rule}</p>
+                                  <h3>What was recorded</h3>
                                   {detail.comparison.length > 0 && (
                                     <div className="table-scroll">
                                       <table className="data-table">
@@ -293,6 +304,10 @@ export function Details({
                                   {row.check === "emitter-off-empty" && row.verdict === "FAIL" && (
                                     <p className="missing-note">No OpenTelemetry was emitted during this test.</p>
                                   )}
+                                  <details className="reproduce">
+                                    <summary>Exact test criteria</summary>
+                                    <p className="proof-rule">{detail.rule}</p>
+                                  </details>
                                   {detail.supporting.map((source) => (
                                     <div className="supporting-record" key={source.path}>
                                       <div className="record-heading">
@@ -307,18 +322,19 @@ export function Details({
                                 </section>
 
                                 <section className="usage-section">
-                                  <h3>{row.verdict === "PASS" ? "Using this data" : "Workaround"}</h3>
+                                  <h3>{row.verdict === "PASS" ? "How to use this data" : "How to get the missing information"}</h3>
                                   <p>{detail.usage}</p>
                                   {detail.query && (
                                     <details className="reproduce">
                                       <summary>SQL query</summary>
-                                      <p className="small-note">For a normalized <code>telemetry</code> table with <code>kind</code>, <code>name</code>, and a map of <code>attributes</code>.</p>
+                                      <p className="small-note">This query expects a <code>telemetry</code> table with columns for <code>kind</code>, <code>name</code>, and <code>attributes</code>. Adjust the table and column names to match your database.</p>
                                       {codeBlock("query", detail.query)}
                                     </details>
                                   )}
                                   {collector && (
                                     <details className="reproduce">
-                                      <summary>Collector configuration</summary>
+                                      <summary>Collect this data</summary>
+                                      <p className="small-note">Use this configuration with the OpenTelemetry Collector to receive and process the data.</p>
                                       {codeBlock("collector", collector)}
                                     </details>
                                   )}

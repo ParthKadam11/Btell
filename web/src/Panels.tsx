@@ -15,10 +15,10 @@ import type { MatrixRow } from "./types";
 export type Panel = "mandatory" | "fields" | "history" | "coverage" | null;
 
 const titles: Record<Exclude<Panel, null>, string> = {
-  mandatory: "Mandatory checks",
-  fields: "Field mapping",
-  history: "History",
-  coverage: "Agent coverage",
+  mandatory: "Choose required checks",
+  fields: "Compare recorded fields",
+  history: "Test history",
+  coverage: "Supported agents",
 };
 
 type Props = {
@@ -67,6 +67,7 @@ function Mandatory({ rows, mandatory, setMandatory, onClose }: Props) {
   const checks = [...new Set(rows.map((row) => row.check))];
   return (
     <>
+      <p className="muted">Select the checks your team needs. Each agent's column will show how many of those checks it passed.</p>
       <div className="panel-actions">
         {Object.values(presets).map((preset) => (
           <button type="button" className="button button-small" key={preset.label}
@@ -74,7 +75,7 @@ function Mandatory({ rows, mandatory, setMandatory, onClose }: Props) {
             {preset.label}
           </button>
         ))}
-        <button type="button" className="text-button" onClick={() => setMandatory([])}>Clear</button>
+        <button type="button" className="text-button" onClick={() => setMandatory([])}>Clear selection</button>
       </div>
       {categories.map((category) => (
         <fieldset className="mandatory-group" key={category.title}>
@@ -134,8 +135,9 @@ function Fields({ rows, agents, reference, onOpen }: Props) {
 
   return (
     <>
+      <p className="muted">Each agent uses its own names for recorded data. Compare those names here, or select an entry to see the recorded values.</p>
       <div className="panel-actions">
-        <label className="sr-only" htmlFor="mapping-search">Search field mapping</label>
+        <label className="sr-only" htmlFor="mapping-search">Search recorded fields</label>
         <input id="mapping-search" className="panel-input" type="search" placeholder="Search fields"
           value={query} onChange={(event) => setQuery(event.target.value)} />
         <button type="button" className="button" onClick={exportMapping}><Download size={16} aria-hidden="true" />Export JSON</button>
@@ -170,7 +172,7 @@ function Fields({ rows, agents, reference, onOpen }: Props) {
           </tbody>
         </table>
       </div>
-      {!visible.length && <p>No matching fields.</p>}
+      {!visible.length && <p>No fields match your search. Try another field name or check.</p>}
     </>
   );
 }
@@ -193,7 +195,7 @@ function History({ rows, agents, reference, onOpen }: Props) {
 
   return (
     <>
-      <p className="muted">Results are based on archived captures. Each deployment re-evaluates those archives.</p>
+      <p className="muted">These results come from saved tests. Updating this site checks the same saved data again; testing a new agent version requires a new test.</p>
       <ReleaseCheck rows={rows} agents={agents} />
       <div className="coverage-grid">
         {agents.map((agentId) => {
@@ -205,7 +207,7 @@ function History({ rows, agents, reference, onOpen }: Props) {
             <div className="coverage-card" key={agentId}>
               <h3>{agentName(agentId)}</h3>
               <p>Tested versions: {versions.join(", ") || "Unknown"}</p>
-              <p>Latest capture: {dateLabel(dates[dates.length - 1] ?? "")}</p>
+              <p>Latest test: {dateLabel(dates[dates.length - 1] ?? "")}</p>
             </div>
           );
         })}
@@ -218,7 +220,7 @@ function History({ rows, agents, reference, onOpen }: Props) {
         </select>
         <label className="check-option">
           <input type="checkbox" checked={changesOnly} onChange={(event) => setChangesOnly(event.target.checked)} />
-          Subsequent captures only
+          Updated results only
         </label>
       </div>
       {visible.length ? (
@@ -237,7 +239,7 @@ function History({ rows, agents, reference, onOpen }: Props) {
                     <td>
                       {before && before.row.verdict !== snapshot.row.verdict && <><VerdictBadge verdict={before.row.verdict} /> → </>}
                       <VerdictBadge verdict={snapshot.row.verdict} />
-                      {before && before.row.verdict === snapshot.row.verdict && <span className="small-note"> Unchanged verdict</span>}
+                      {before && before.row.verdict === snapshot.row.verdict && <span className="small-note"> Same result</span>}
                     </td>
                   </tr>
                 );
@@ -245,7 +247,7 @@ function History({ rows, agents, reference, onOpen }: Props) {
             </tbody>
           </table>
         </div>
-      ) : <p>No subsequent captures have been archived.</p>}
+      ) : <p>There are no updated results for this selection. Clear the filter to see the initial tests.</p>}
     </>
   );
 }
@@ -335,7 +337,7 @@ function Coverage({ rows, agents, reference }: Props) {
       const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le"
         : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : "utf-8";
       const parsed = parseCapture(new TextDecoder(encoding).decode(bytes), true);
-      if (!parsed.records.length) throw new Error("No OpenTelemetry records were found in this file.");
+      if (!parsed.records.length) throw new Error("No OpenTelemetry records were found. Choose an OTLP JSON or JSON Lines file.");
       setCapture(parsed);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not read this file.");
@@ -396,12 +398,13 @@ function Coverage({ rows, agents, reference }: Props) {
           const version = rows.find((row) => row.agent === agent)?.agent_version;
           return `${agentName(agent)} ${version ?? ""}`.trim();
         }).join(" · ")}</p>
+        <p className="muted">The collector configuration gives equivalent data from these agents a common set of field names.</p>
         <div><button type="button" className="button button-small" onClick={exportCollector}>
           <Download size={15} aria-hidden="true" />Download collector configuration
         </button></div>
       </section>
       <section className="panel-section">
-        <h3>Untested agents</h3>
+        <h3>Agents not yet tested</h3>
         <ul className="untested-list">
           {untested.map((item) => <li key={item.name}><span>{item.name}</span><span className="muted">{item.type}</span></li>)}
         </ul>
@@ -411,7 +414,7 @@ function Coverage({ rows, agents, reference }: Props) {
       </section>
       <section className="panel-section">
         <h3>Inspect your own telemetry</h3>
-        <p className="muted">Open an OTLP JSON or JSON Lines file from any agent. The file stays in your browser. Imported fields are for inspection and do not receive a test verdict.</p>
+        <p className="muted">Open an OpenTelemetry JSON file (OTLP) from any agent, up to 20 MB. The file stays in your browser. You can inspect its contents here; importing it does not run the tests.</p>
         <label className="file-input">
           <span className="sr-only">OpenTelemetry file</span>
           <input type="file" accept=".json,.jsonl,.ndjson,.txt,application/json" onChange={(event) => {

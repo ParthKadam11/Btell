@@ -216,13 +216,13 @@ export function Evidence({ row, files }: { row: MatrixRow; files?: Record<string
       {supporting && meta && <TestObservations meta={meta} row={row} />}
       {metaError && (
         <div className="evidence-error" role="alert">
-          <p>Couldn’t load the independent test record.</p>
+          <p>Couldn’t load the separate record of what happened during the test. Try again.</p>
           <button type="button" className="button button-small" onClick={() => setAttempt((n) => n + 1)}>Try again</button>
         </div>
       )}
 
       <details className="all-evidence" open={!telemetry || undefined}>
-      <summary>{telemetry ? "Browse captured telemetry" : "Agent output"}</summary>
+      <summary>{telemetry ? "Browse all recorded data" : "Agent output"}</summary>
       <div className="evidence-section nested-evidence">
       <div className="evidence-heading">
         <h3>{telemetry ? "Captured telemetry" : "Agent output"}</h3>
@@ -315,11 +315,11 @@ export function Evidence({ row, files }: { row: MatrixRow; files?: Record<string
 
       <div className="evidence-sources">
         <a href={fileUrl(path)} target="_blank" rel="noreferrer">
-          Original capture<ArrowUpRight size={14} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span>
+          Open original test data<ArrowUpRight size={14} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span>
         </a>
         {supporting && (
           <a href={fileUrl(supporting)} target="_blank" rel="noreferrer">
-            Original test record<ArrowUpRight size={14} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span>
+            Open separate test record<ArrowUpRight size={14} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span>
           </a>
         )}
       </div>

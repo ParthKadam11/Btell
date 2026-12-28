@@ -239,19 +239,19 @@ export function parseCapture(text: string, telemetry: boolean): Capture {
 }
 
 export const requirements: Record<string, string> = {
-  "approval-gated-no-decision": "Record an explicit allowed or denied decision for actions that require approval.",
-  "cached-tokens-miscounted": "Record cached tokens consistently with the provider’s usage.",
-  "conversation-boundary-missing": "Mark the start of each conversation or user turn.",
-  "cost-attribute-missing": "Record cost using a standard attribute, or identify estimates and their source.",
-  "denial-reason-mislabelled": "Identify whether a policy, configuration, or person denied the action.",
-  "denied-action-not-recorded": "Record every denied action.",
-  "denied-as-executed": "Record denied actions as blocked.",
-  "emitter-off-empty": "Make disabled telemetry distinguishable from an agent that is inactive.",
-  "invisible-retries": "Link retry attempts and record failed attempts and their token usage.",
-  "resolved-command-not-template": "Record the command as it was executed, including resolved values.",
-  "sub-agent-unlinked": "Link sub-agent activity to the originating session and trace.",
-  "token-usage-double-counted": "Count each request’s token usage only once.",
-  "tool-success-did-nothing": "Report tool success only when the tool produced the expected effect.",
+  "approval-gated-no-decision": "Whether each action that needed approval was allowed or denied.",
+  "cached-tokens-miscounted": "Cached-token counts that match the usage reported for the same request.",
+  "conversation-boundary-missing": "An identifier for the conversation or the user's request.",
+  "cost-attribute-missing": "The cost of using the model.",
+  "denial-reason-mislabelled": "Why the action was denied, such as a policy or a person's decision.",
+  "denied-action-not-recorded": "Every action that the agent was prevented from performing.",
+  "denied-as-executed": "A clear indication that a denied action was blocked.",
+  "emitter-off-empty": "A signal that lets monitoring distinguish turned-off telemetry from an idle agent.",
+  "invisible-retries": "Failed model requests and the retries that followed them.",
+  "resolved-command-not-template": "The command as it ran, with variables replaced by their values.",
+  "sub-agent-unlinked": "A link between delegated work and the agent that started it.",
+  "token-usage-double-counted": "Token counts that match the actual usage of each request.",
+  "tool-success-did-nothing": "Whether the tool produced the change it reported.",
 };
 
 const fieldPatterns: Record<string, RegExp> = {

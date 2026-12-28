@@ -20,10 +20,10 @@ The agents ran on Windows against scripted local models. Each result shows the s
 ## Using the matrix
 
 - Select a result to see the telemetry behind the verdict, the test conditions, and any trade-offs. Passing results explain how to query the recorded data; failing results suggest workarounds.
-- Mark checks as **Mandatory checks** to compare agents against your team's requirements. Filters separate differences between agents from gaps shared by all of them.
-- Open **Field mapping** to compare the field names used by each agent.
-- Open **History** to review saved results and check for newer agent releases.
-- Open **Agent coverage** to see which agents have been tested or to inspect your own OpenTelemetry file in the browser.
+- Use **Choose required checks** to compare agents against your team's requirements. Filters separate differences between agents from gaps shared by all of them.
+- Open **Compare recorded fields** to compare the field names used by each agent.
+- Open **Test history** to review saved results and check for newer agent releases.
+- Open **Supported agents** to see which agents have been tested or to inspect your own OpenTelemetry file in the browser.
 
 Filters are stored in the URL. Copying a result link pins it to the saved evidence shown at that time.
 

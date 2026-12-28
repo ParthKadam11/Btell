@@ -220,6 +220,7 @@ function App() {
 
   const hasFilters = agent !== "all" || category !== "all" || verdict !== "all" || scope !== "all" || query.trim() !== "";
   const ready = !loading && !error;
+  const testSystems = [...new Set(Object.values(reference?.current ?? {}).map((item) => item.detail.conditions.os))];
   const unresolved = rows.filter((row) => row.verdict !== "PASS" && row.verdict !== "FAIL").length;
 
   function clearFilters() {
@@ -287,10 +288,14 @@ function App() {
       <header className="masthead">
         <div className="container masthead-inner">
           <div className="masthead-copy">
-            <h1>Coding-agent telemetry</h1>
-            <p>Tested OpenTelemetry behavior of specific coding-agent versions, using scripted local models.</p>
-            {reference && <p className="capture-date">Latest capture: {dateLabel(Object.values(reference.current)
-              .map((item) => item.detail.conditions.captured_at).filter(Boolean).sort().at(-1) ?? "")}</p>}
+            <h1>What coding agents record</h1>
+            <p>Compare what each coding agent records about actions, permissions, and usage. Select a result for details.</p>
+            {reference && <p className="capture-date">
+              Tests used predefined responses from a local model
+              {testSystems.length === 1 ? ` on ${testSystems[0]}` : ""}.
+              {" "}Latest test: {dateLabel(Object.values(reference.current)
+                .map((item) => item.detail.conditions.captured_at).filter(Boolean).sort().at(-1) ?? "")}
+            </p>}
           </div>
           <div className="header-actions">
             <button type="button" className="icon-button theme-button"
@@ -345,15 +350,15 @@ function App() {
                 </button>
               ))}
               <div className="secondary-nav">
-                <button type="button" onClick={() => setPanel("fields")}><span>Field mapping</span></button>
-                <button type="button" onClick={() => setPanel("history")}><span>History</span></button>
-                <button type="button" onClick={() => setPanel("coverage")}><span>Agent coverage</span></button>
+                <button type="button" onClick={() => setPanel("fields")}><span>Compare recorded fields</span></button>
+                <button type="button" onClick={() => setPanel("history")}><span>Test history</span></button>
+                <button type="button" onClick={() => setPanel("coverage")}><span>Supported agents</span></button>
               </div>
             </nav>
             <div className="mobile-secondary-nav">
-              <button type="button" className="text-button" onClick={() => setPanel("fields")}>Field mapping</button>
-              <button type="button" className="text-button" onClick={() => setPanel("history")}>History</button>
-              <button type="button" className="text-button" onClick={() => setPanel("coverage")}>Agent coverage</button>
+              <button type="button" className="text-button" onClick={() => setPanel("fields")}>Compare fields</button>
+              <button type="button" className="text-button" onClick={() => setPanel("history")}>Test history</button>
+              <button type="button" className="text-button" onClick={() => setPanel("coverage")}>Supported agents</button>
             </div>
 
             <section className="results-section" id="results" aria-label="Telemetry results">
@@ -373,7 +378,7 @@ function App() {
                         setQuery("");
                       }
                     }}
-                    placeholder="Search"
+                    placeholder="Search by action or field"
                     aria-keyshortcuts="/"
                   />
                   {query && (
@@ -421,10 +426,10 @@ function App() {
                     url.searchParams.set("required", mandatory.join(","));
                     url.hash = "";
                     navigator.clipboard.writeText(url.toString()).then(
-                      () => setShareStatus("View link copied."),
+                      () => setShareStatus("Link to these filters copied."),
                       () => { window.history.replaceState(null, "", url); setShareStatus("Copy the address from your browser."); },
                     );
-                  }}>Copy view link</button>
+                  }}>Copy link to this view</button>
                   <div className="segmented" role="group" aria-label="Display view">
                     <button type="button" aria-label="Matrix" title="Matrix" aria-pressed={view === "compare"} onClick={() => setView("compare")}>
                       <Columns3 size={16} aria-hidden="true" />
@@ -439,16 +444,20 @@ function App() {
               <div className="scope-toolbar">
                 <label className="sr-only" htmlFor="scope-filter">Compare checks</label>
                 <select id="scope-filter" className="agent-select compact-select" value={scope} onChange={(event) => setScope(event.target.value as Scope)}>
-                  <option value="all">All comparisons</option>
+                  <option value="all">Show all checks</option>
                   <option value="different">Differences between agents</option>
-                  <option value="shared">Gaps shared by all agents</option>
-                  <option value="mandatory">Mandatory checks only</option>
+                  <option value="shared">Checks all agents failed</option>
+                  <option value="mandatory">Required checks only</option>
                 </select>
                 <button type="button" className="button button-small" onClick={() => setPanel("mandatory")}>
-                  Mandatory checks{mandatory.length ? ` (${mandatory.length})` : ""}
+                  Choose required checks{mandatory.length ? ` (${mandatory.length})` : ""}
                 </button>
                 <span className="small-note" role="status">{shareStatus}</span>
               </div>
+              <p className="results-explanation">
+                <strong>Passed</strong> means the test found the expected data. <strong>Gap found</strong> means the recorded data did not meet the check.
+                Use the checkboxes to mark the checks your team requires.
+              </p>
 
               <p className="sr-only" aria-live="polite">{filtered.length} {filtered.length === 1 ? "result" : "results"}</p>
               {unresolved > 0 && <p className="unresolved">{unresolved} unresolved {unresolved === 1 ? "result" : "results"}</p>}
@@ -456,6 +465,9 @@ function App() {
               {filtered.length === 0 ? (
                 <div className="state-panel empty-state">
                   <h2>No matching results</h2>
+                  <p>{scope === "mandatory" && mandatory.length === 0
+                    ? "Choose the checks your team requires, or clear the filters to see all results."
+                    : "Try a different search or clear the filters to see all results."}</p>
                   <button type="button" className="button" onClick={clearFilters}>Clear filters</button>
                 </div>
               ) : view === "compare" ? (
@@ -475,7 +487,7 @@ function App() {
                               <span className="table-agent-meta numeric">
                                 <span>{versionOf(name) || "Unknown"}</span>
                                 {required.length > 0 && <span className={passed === required.length ? "required-pass" : "required-fail"}>
-                                  {passed}/{required.length} mandatory passed
+                                  {passed} of {required.length} required checks passed
                                 </span>}
                               </span>
                             </th>
@@ -493,12 +505,12 @@ function App() {
                             <th scope="row" className="check-column">
                               <div className="check-label">
                                 <input type="checkbox" checked={mandatory.includes(check)} onChange={() => toggleMandatory(check)}
-                                  aria-label={`Require ${checkTitle(check)}`} title="Mandatory check" />
+                                  aria-label={`Mark as required: ${checkTitle(check)}`} title="Mark as required" />
                                 <div>
                                   {checkTitle(check)}
-                                  {sharedGaps.has(check) && <span className="check-note">Shared gap</span>}
+                                  {sharedGaps.has(check) && <span className="check-note">All agents failed</span>}
                                   {["resolved-command-not-template", "tool-success-did-nothing", "emitter-off-empty"].includes(check) &&
-                                    <span className="check-note">Context-dependent</span>}
+                                    <span className="check-note">Depends on your needs</span>}
                                 </div>
                               </div>
                             </th>
@@ -533,7 +545,7 @@ function App() {
                             <li key={check}>
                               <h3><label className="check-option">
                                 <input type="checkbox" checked={mandatory.includes(check)} onChange={() => toggleMandatory(check)}
-                                  aria-label={`Require ${checkTitle(check)}`} />
+                                  aria-label={`Mark as required: ${checkTitle(check)}`} />
                                 {checkTitle(check)}
                               </label></h3>
                               <div className={visibleAgents.length === 1 ? "mobile-results single" : "mobile-results"}>
@@ -591,7 +603,7 @@ function App() {
 
       <footer className="container footer">
         <a href={repository} target="_blank" rel="noreferrer">
-          Source and captures<ArrowUpRight size={14} aria-hidden="true" />
+          Source code and test data<ArrowUpRight size={14} aria-hidden="true" />
           <span className="sr-only"> (opens in a new tab)</span>
         </a>
       </footer>
