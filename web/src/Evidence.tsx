@@ -1,0 +1,320 @@
+import { useEffect, useMemo, useState } from "react";
+import { ArrowUpRight, ChevronDown } from "lucide-react";
+import {
+  fetchText, fileUrl, formatValue, parseCapture, relevantFields, selectEvidence,
+} from "./capture";
+import type { Capture, EvidenceRecord, TestMeta } from "./capture";
+import type { MatrixRow } from "./types";
+
+function Value({ value }: { value: unknown }) {
+  const [expanded, setExpanded] = useState(false);
+  const text = formatValue(value);
+  if (value === "" || value === null || value === undefined ||
+    (typeof value === "object" && Object.keys(value as object).length === 0)) {
+    return <span className="empty-value">Empty</span>;
+  }
+  const long = text.length > 360;
+  return (
+    <span className="field-value" dir="ltr">
+      {long && !expanded ? `${text.slice(0, 360)}…` : text}
+      {long && (
+        <button type="button" className="text-button value-toggle" onClick={() => setExpanded(!expanded)}>
+          {expanded ? "Show less" : "Show full value"}
+        </button>
+      )}
+    </span>
+  );
+}
+
+function Fields({ fields }: { fields: [string, unknown][] }) {
+  return (
+    <dl className="evidence-fields">
+      {fields.map(([key, value], index) => (
+        <div key={`${index}-${key}`}>
+          <dt dir="ltr">{key}</dt>
+          <dd><Value value={value} /></dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function RecordItem({ record, row, all, start, showAll }: {
+  record: EvidenceRecord;
+  row: MatrixRow;
+  all: EvidenceRecord[];
+  start?: number;
+  showAll: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const relevant = relevantFields(record, row.check);
+  const fallback = Object.entries(record.fields)
+    .filter(([key, value]) => !/^(user\.|host\.|os\.|process\.|auth\.|terminal\.)|session\.timing|system_instructions|definitions/.test(key) &&
+      value !== "" && value !== null)
+    .slice(0, 4);
+  const shown = relevant.length || (!showAll && row.check === "cost-attribute-missing") ? relevant : fallback;
+
+  let parent: string | undefined;
+  if (row.check === "sub-agent-unlinked" && record.fields.parentSpanId) {
+    parent = all.find((item) => item.fields.spanId === record.fields.parentSpanId)?.name;
+  }
+
+  return (
+    <li className="evidence-record">
+      <div className="record-heading">
+        <code dir="ltr">{record.name}</code>
+        <span className="record-meta numeric">
+          {record.kind}
+          {record.time !== undefined && start !== undefined && record.time >= start
+            ? ` · +${Math.round(record.time - start).toLocaleString("en-US")} ms`
+            : ""}
+        </span>
+      </div>
+      {parent && <p className="record-parent">Parent: <code>{parent}</code></p>}
+      {expanded ? (
+        <>
+          <Fields fields={Object.entries(record.fields)} />
+          <details className="record-json">
+            <summary>Original JSON</summary>
+            <pre dir="ltr">{JSON.stringify(record.raw, null, 2)}</pre>
+          </details>
+        </>
+      ) : shown.length > 0 ? <Fields fields={showAll ? shown.slice(0, 4) : shown.slice(0, 7)} /> : null}
+      <button type="button" className="record-toggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        {expanded ? "Show fewer fields" : `All fields (${Object.keys(record.fields).length})`}
+        <ChevronDown size={14} aria-hidden="true" className={expanded ? "rotated" : undefined} />
+      </button>
+    </li>
+  );
+}
+
+function TestObservations({ meta, row }: { meta: TestMeta; row: MatrixRow }) {
+  const requests = meta.requests ?? [];
+  const endpoint = meta.endpoint;
+  const files = Object.entries(endpoint?.files ?? {});
+  const calls = endpoint?.mcp_calls ?? [];
+
+  return (
+    <section className="test-observations">
+      <h3>Independent test record</h3>
+      {row.check === "resolved-command-not-template" || row.check === "tool-success-did-nothing" ? (
+        <dl className="observation-list">
+          {endpoint?.command && (
+            <div><dt>Command</dt><dd><code dir="ltr">{endpoint.command}</code></dd></div>
+          )}
+          <div>
+            <dt>Files written</dt>
+            <dd>
+              {files.length ? files.map(([name, content]) => (
+                <span className="file-result" key={name}><code dir="ltr">{name}</code><code dir="ltr">{content}</code></span>
+              )) : "None"}
+            </dd>
+          </div>
+          {calls.map((call, index) => (
+            <div key={index}>
+              <dt><code>{call.tool}</code></dt>
+              <dd>{call.effect === "none" ? "No effect" : call.effect || (call.is_error ? "Error" : "Completed")}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <ol className="request-list">
+          {requests.map((request) => {
+            const response = request.response ?? {};
+            return (
+              <li key={request.index}>
+                <span className="request-index numeric">{request.index}</span>
+                <div>
+                  <div className="request-heading">
+                    <strong className={request.status >= 400 ? "request-error" : undefined}>HTTP {request.status}</strong>
+                    {request.role && requests.some((item) => item.role !== request.role) && <span>{request.role === "child" ? "Sub-agent" : "Parent agent"}</span>}
+                  </div>
+                  <p>
+                    {response.error ? response.error
+                      : response.tool ? <>Called <code>{response.tool}</code></>
+                      : response.text ? <code>{response.text}</code> : null}
+                  </p>
+                  {request.usage && (row.check === "cached-tokens-miscounted" || row.check === "invisible-retries") && (
+                    <p className="muted numeric">
+                      {request.usage.input ?? 0} input tokens · {request.usage.cache_read ?? 0} cached · {request.usage.output ?? 0} output
+                    </p>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+export function supportingPath(row: MatrixRow) {
+  return row.capture?.endsWith("/otlp.json") &&
+    !row.capture.includes("/smoke/") && !row.capture.includes("/emitter-off/")
+    ? row.capture.replace(/otlp\.json$/, "meta.json")
+    : "";
+}
+
+export function Evidence({ row }: { row: MatrixRow }) {
+  const [capture, setCapture] = useState<Capture | null>(null);
+  const [meta, setMeta] = useState<TestMeta | null>(null);
+  const [error, setError] = useState(false);
+  const [metaError, setMetaError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [mode, setMode] = useState<"relevant" | "all">("relevant");
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(5);
+  const path = row.capture ?? "";
+  const telemetry = path.endsWith("/otlp.json");
+  const supporting = supportingPath(row);
+
+  useEffect(() => {
+    let cancelled = false;
+    setError(false);
+    setMetaError(false);
+    if (path) {
+      fetchText(path).then((text) => {
+        if (!cancelled) setCapture(parseCapture(text, telemetry));
+      }).catch(() => { if (!cancelled) setError(true); });
+    }
+    if (supporting) {
+      fetchText(supporting).then((text) => {
+        const parsed = JSON.parse(text) as TestMeta;
+        if (!cancelled) setMeta(parsed);
+      }).catch(() => { if (!cancelled) setMetaError(true); });
+    }
+    return () => { cancelled = true; };
+  }, [path, supporting, telemetry, attempt]);
+
+  const relevant = useMemo(() => capture ? selectEvidence(capture.records, row) : [], [capture, row]);
+  const start = useMemo(() => {
+    const times = (capture?.records ?? []).flatMap((record) => record.time === undefined ? [] : [record.time]);
+    return times.length ? Math.min(...times) : undefined;
+  }, [capture]);
+
+  const visible = useMemo(() => {
+    if (!capture) return [];
+    const source = mode === "relevant" ? relevant : capture.records;
+    const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!terms.length) return source;
+    return source.filter((record) => {
+      const text = `${record.name} ${Object.entries(record.fields).map(([key, value]) => `${key}=${formatValue(value)}`).join(" ")}`.toLowerCase();
+      return terms.every((term) => text.includes(term));
+    });
+  }, [capture, mode, query, relevant]);
+
+  if (!path) return <section className="evidence-section"><h3>Evidence</h3><p>No capture is available.</p></section>;
+
+  const costMissing = row.check === "cost-attribute-missing" && capture &&
+    !capture.records.some((record) => Object.keys(record.fields).some((key) => /cost/i.test(key)));
+
+  return (
+    <section className="evidence-section" aria-label="Captured evidence">
+      {supporting && meta && <TestObservations meta={meta} row={row} />}
+      {metaError && (
+        <div className="evidence-error" role="alert">
+          <p>Couldn’t load the independent test record.</p>
+          <button type="button" className="button button-small" onClick={() => setAttempt((n) => n + 1)}>Try again</button>
+        </div>
+      )}
+
+      <div className="evidence-heading">
+        <h3>{telemetry ? "Captured telemetry" : "Agent output"}</h3>
+        {capture && telemetry && (
+          <div className="segmented" role="group" aria-label="Evidence records">
+            <button type="button" aria-pressed={mode === "relevant"} onClick={() => { setMode("relevant"); setLimit(5); setQuery(""); }}>
+              Related <span className="numeric">{relevant.length}</span>
+            </button>
+            <button type="button" aria-pressed={mode === "all"} onClick={() => { setMode("all"); setLimit(8); }}>
+              All <span className="numeric">{capture.records.length}</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {error ? (
+        <div className="evidence-error" role="alert">
+          <p>Couldn’t load the capture. Check your connection and try again.</p>
+          <button type="button" className="button button-small" onClick={() => setAttempt((n) => n + 1)}>Try again</button>
+        </div>
+      ) : !capture ? (
+        <div className="evidence-loading" role="status">Loading capture…</div>
+      ) : !telemetry ? (
+        <div className="agent-output">
+          <p className="missing-note">No OpenTelemetry was emitted during this test.</p>
+          {capture.documents.length === 0 ? (
+            <pre dir="ltr">{capture.text.trim() || "The output file is empty."}</pre>
+          ) : (
+            <Fields fields={capture.documents.flatMap((doc, index): [string, unknown][] => {
+              if (!doc || typeof doc !== "object") return [[String(index + 1), doc]];
+              if (capture.documents.length > 1) {
+                const { type, ...rest } = doc;
+                const content = rest.item ?? rest.usage ?? rest;
+                const values = content && typeof content === "object"
+                  ? Object.entries(content as Record<string, unknown>)
+                    .filter(([key]) => key !== "id")
+                    .map(([key, value]) => `${key.replace(/_/g, " ")}: ${formatValue(value)}`)
+                  : [];
+                return values.length ? [[String(type ?? index + 1), values.join("\n")]] : [[String(type ?? index + 1), String(type ?? "").split(".").pop()]];
+              }
+              const fields: [string, unknown][] = [];
+              for (const key of ["result", "response", "is_error", "terminal_reason"]) {
+                if (key in doc) fields.push([key, doc[key]]);
+              }
+              if (doc.usage && typeof doc.usage === "object") {
+                for (const key of ["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"]) {
+                  if (key in doc.usage) fields.push([key, doc.usage[key]]);
+                }
+              }
+              return fields;
+            })} />
+          )}
+        </div>
+      ) : (
+        <>
+          {costMissing && mode === "relevant" && (
+            <p className="missing-note">No cost field appears in any of the {capture.records.length} captured records.</p>
+          )}
+          {mode === "all" && (
+            <div className="evidence-search">
+              <label className="sr-only" htmlFor="evidence-search">Search captured telemetry</label>
+              <input id="evidence-search" type="search" placeholder="Search telemetry" value={query}
+                onChange={(event) => { setQuery(event.target.value); setLimit(8); }} />
+            </div>
+          )}
+          {visible.length > 0 ? (
+            <ul className="evidence-records">
+              {visible.slice(0, limit).map((record) => (
+                <RecordItem key={record.id} record={record} row={row} all={capture.records} start={start} showAll={mode === "all"} />
+              ))}
+            </ul>
+          ) : (
+            <div className="evidence-empty">
+              <p>{query ? "No matching telemetry." : capture.records.length ? "No related records found." : "The capture is empty."}</p>
+              {mode === "relevant" && capture.records.length > 0 && (
+                <button type="button" className="button button-small" onClick={() => setMode("all")}>Show all telemetry</button>
+              )}
+            </div>
+          )}
+          {visible.length > limit && (
+            <button type="button" className="button show-more" onClick={() => setLimit((n) => n + 10)}>
+              Show more ({visible.length - limit} remaining)
+            </button>
+          )}
+        </>
+      )}
+
+      <div className="evidence-sources">
+        <a href={fileUrl(path)} target="_blank" rel="noreferrer">
+          Original capture<ArrowUpRight size={14} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span>
+        </a>
+        {supporting && (
+          <a href={fileUrl(supporting)} target="_blank" rel="noreferrer">
+            Original test record<ArrowUpRight size={14} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        )}
+      </div>
+    </section>
+  );
+}

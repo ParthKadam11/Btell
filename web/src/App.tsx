@@ -1,364 +1,430 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Menu } from "@base-ui/react/menu";
+import {
+  ArrowUpRight, Columns3, Download, List, Moon, Search, Sun, X,
+} from "lucide-react";
 import { loadRows } from "./data";
+import { Details } from "./Details";
+import { finding } from "./capture";
 import { agentName, checkTitle, downloadRows, guides } from "./guide";
+import {
+  allVerdicts, categories, groupChecks, rowKey, useTheme, VerdictBadge, verdictLabels,
+} from "./shared";
 import type { MatrixRow, Verdict } from "./types";
 
-const verdictLabels: Verdict[] = ["PASS", "FAIL", "NOT-EVALUATED", "EMITTER-OFF", "capture-failed"];
+const repository = "https://github.com/ParthKadam11/Btell";
 
-function verdictClass(verdict: Verdict) {
-  return verdict.toLowerCase().replace(/[^a-z-]/g, "-");
+function matches(row: MatrixRow, query: string) {
+  const guide = guides[row.check];
+  const text = `${row.agent} ${agentName(row.agent)} ${row.agent_version ?? ""} ${row.check} ${row.verdict} ${verdictLabels[row.verdict]} ${row.reason ?? ""} ${guide?.title ?? ""} ${guide?.impact ?? ""}`.toLowerCase();
+  return query.trim().toLowerCase().split(/\s+/).filter(Boolean).every((term) => text.includes(term));
 }
 
-function rowKey(row: MatrixRow) {
-  return `${row.agent}/${row.check}`;
+function hashKey() {
+  const hash = window.location.hash;
+  if (!hash.startsWith("#evidence=")) return null;
+  const value = hash.slice("#evidence=".length);
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }
 
 function App() {
   const [rows, setRows] = useState<MatrixRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [agent, setAgent] = useState("all");
+  const [category, setCategory] = useState("all");
   const [verdict, setVerdict] = useState<"all" | Verdict>("all");
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"compare" | "list">("compare");
   const [selected, setSelected] = useState<MatrixRow | null>(null);
-  const [error, setError] = useState("");
-  const [copyStatus, setCopyStatus] = useState("");
-  const closeButton = useRef<HTMLButtonElement>(null);
-  const drawer = useRef<HTMLElement>(null);
+  const { setTheme, resolved } = useTheme();
+  const searchRef = useRef<HTMLInputElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError("");
     loadRows().then((loaded) => {
+      if (cancelled) return;
+      if (!Array.isArray(loaded)) throw new Error("The results file has an unexpected format.");
       setRows(loaded);
-      const hash = window.location.hash;
-      if (hash.startsWith("#evidence=")) {
-        const key = hash.slice("#evidence=".length);
-        setSelected(loaded.find((row) => rowKey(row) === key) ?? null);
-      }
+      const key = hashKey();
+      if (key) setSelected(loaded.find((row) => rowKey(row) === key) ?? null);
+      setLoading(false);
     }).catch((loadError: unknown) => {
-      setError(loadError instanceof Error ? loadError.message : "Could not load matrix");
+      if (cancelled) return;
+      setError(loadError instanceof Error ? loadError.message : "The results could not be loaded.");
+      setLoading(false);
     });
-  }, []);
+    return () => { cancelled = true; };
+  }, [attempt]);
 
   useEffect(() => {
-    if (!selected) return;
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    closeButton.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSelected(null);
-      if (event.key === "Tab" && drawer.current) {
-        const focusable = Array.from(drawer.current.querySelectorAll<HTMLElement>(
-          'button, a[href], input, select, [tabindex]:not([tabindex="-1"])',
-        ));
-        if (focusable.length === 0) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault();
-          last.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first.focus();
-        }
-      }
+    const onHashChange = () => {
+      const key = hashKey();
+      setSelected(key ? rows.find((row) => rowKey(row) === key) ?? null : null);
     };
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      previous?.focus();
-    };
-  }, [selected]);
-
-  const agents = useMemo(() => [...new Set(rows.map((row) => row.agent))].sort(), [rows]);
-  const visibleAgents = agent === "all" ? agents : agents.filter((name) => name === agent);
-
-  const filtered = useMemo(() => rows.filter((row) => {
-    const matchesAgent = agent === "all" || row.agent === agent;
-    const matchesVerdict = verdict === "all" || row.verdict === verdict;
-    const guide = guides[row.check];
-    const haystack = `${row.agent} ${agentName(row.agent)} ${row.agent_version ?? ""} ${row.check} ${row.verdict} ${row.reason ?? ""} ${guide?.title ?? ""} ${guide?.impact ?? ""}`.toLowerCase();
-    const matchesQuery = query.trim() === "" || haystack.includes(query.trim().toLowerCase());
-    return matchesAgent && matchesVerdict && matchesQuery;
-  }), [rows, agent, verdict, query]);
-
-  const checks = useMemo(() => [...new Set(filtered.map((row) => row.check))], [filtered]);
-
-  const counts = useMemo(() => {
-    const result: Record<Verdict, number> = {
-      PASS: 0,
-      FAIL: 0,
-      "NOT-EVALUATED": 0,
-      "EMITTER-OFF": 0,
-      "capture-failed": 0,
-    };
-    for (const row of rows) result[row.verdict]++;
-    return result;
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
   }, [rows]);
 
-  const evaluated = counts.PASS + counts.FAIL;
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey || selected) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, select, [role='menu']"))) return;
+      event.preventDefault();
+      searchRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selected]);
 
-  function openRow(row: MatrixRow) {
-    setCopyStatus("");
-    setSelected(row);
+  const agents = useMemo(() => {
+    const order = ["claude-code", "codex-cli", "gemini-cli", "copilot-cli"];
+    return [...new Set(rows.map((row) => row.agent))].sort((a, b) => {
+      const ai = order.indexOf(a);
+      const bi = order.indexOf(b);
+      if (ai === -1 && bi === -1) return a.localeCompare(b);
+      if (ai === -1) return 1;
+      if (bi === -1) return -1;
+      return ai - bi;
+    });
+  }, [rows]);
+
+  const visibleAgents = useMemo(
+    () => agent === "all" ? agents : agents.filter((name) => name === agent),
+    [agent, agents],
+  );
+  const availableCategories = useMemo(() => groupChecks([...new Set(rows.map((row) => row.check))]), [rows]);
+  const scoped = useMemo(() => rows.filter((row) => {
+    if (agent !== "all" && row.agent !== agent) return false;
+    if (category !== "all") {
+      const known = categories.find((item) => item.title === category);
+      if (known ? !known.checks.includes(row.check) : categories.some((item) => item.checks.includes(row.check))) return false;
+    }
+    return matches(row, query);
+  }), [rows, agent, category, query]);
+  const filtered = useMemo(
+    () => scoped.filter((row) => verdict === "all" || row.verdict === verdict),
+    [scoped, verdict],
+  );
+  const groups = useMemo(() => groupChecks([...new Set(filtered.map((row) => row.check))]), [filtered]);
+  const ordered = useMemo(() => groups.flatMap((group) =>
+    group.checks.flatMap((check) =>
+      visibleAgents.flatMap((name) => filtered.filter((row) => row.check === check && row.agent === name)),
+    ),
+  ), [groups, filtered, visibleAgents]);
+
+  const hasFilters = agent !== "all" || category !== "all" || verdict !== "all" || query.trim() !== "";
+  const ready = !loading && !error;
+  const unresolved = rows.filter((row) => row.verdict !== "PASS" && row.verdict !== "FAIL").length;
+
+  function clearFilters() {
+    setAgent("all");
+    setCategory("all");
+    setVerdict("all");
+    setQuery("");
   }
 
-  async function copy(text: string, success: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopyStatus(success);
-    } catch {
-      setCopyStatus("Copy failed. Select and copy the text manually.");
+  function openRow(row: MatrixRow) {
+    if (!selected) {
+      returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
+    setSelected(row);
+    const url = new URL(window.location.href);
+    url.hash = `evidence=${rowKey(row)}`;
+    window.history.replaceState(null, "", url);
+  }
+
+  function closeRow() {
+    setSelected(null);
+    if (window.location.hash.startsWith("#evidence=")) {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
     }
   }
 
-  const selectedGuide = selected ? guides[selected.check] : undefined;
-  const supportingEvidence = selected?.capture?.endsWith("/otlp.json") &&
-    !selected.capture.includes("/smoke/") && !selected.capture.includes("/emitter-off/")
-    ? selected.capture.replace(/otlp\.json$/, "meta.json")
-    : "";
+  function versionOf(name: string) {
+    return rows.find((row) => row.agent === name && row.agent_version)?.agent_version;
+  }
+
+  const filterOptions: ("all" | Verdict)[] = [
+    "all", "FAIL", "PASS",
+    ...allVerdicts.filter((item) => item !== "PASS" && item !== "FAIL" &&
+      (rows.some((row) => row.verdict === item) || verdict === item)),
+  ];
 
   return (
     <div className="app-shell">
-      <header className="topbar">
-        <a className="brand" href="#top" aria-label="Agent Telemetry Matrix home">
-          <span className="brand-mark" aria-hidden="true">AT</span>
-          <span>Agent Telemetry Matrix</span>
-        </a>
-        <a className="source-link" href="https://github.com/ParthKadam11/Btell" target="_blank" rel="noreferrer">
-          Source and captures
-          <span aria-hidden="true">↗</span>
-        </a>
+      <a className="skip-link" href="#main" onClick={(event) => {
+        event.preventDefault();
+        document.getElementById("main")?.focus();
+      }}>Skip to main content</a>
+
+      <header className="masthead">
+        <div className="container masthead-inner">
+          <h1>Coding-agent telemetry</h1>
+          <div className="header-actions">
+            <button type="button" className="icon-button theme-button"
+              aria-label={resolved === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+              title={resolved === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+              onClick={() => setTheme(resolved === "dark" ? "light" : "dark")}>
+              {resolved === "dark" ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+            </button>
+          </div>
+        </div>
       </header>
 
-      <main id="top">
-        <section className="hero-section" aria-labelledby="page-title">
-          <div>
-            <p className="kicker">Evidence matrix / OpenTelemetry</p>
-            <h1 id="page-title">Did the agent’s telemetry record what happened?</h1>
-            <p className="lede">Compare coding agents, understand their monitoring gaps, and see how to work around them. Every verdict links to the capture behind it.</p>
+      <main id="main" className="container" tabIndex={-1}>
+        {loading && (
+          <div className="loading-state" role="status">
+            <span className="sr-only">Loading results…</span>
+            <div className="skeleton skeleton-table" aria-hidden="true" />
           </div>
-          <aside className="prior-card">
-            <p className="prior-label">Prior work</p>
-            <p>Kovrr compared five agents in August 2026. Origin compared network, OTel and endpoint layers for Claude Code.</p>
-          </aside>
-        </section>
+        )}
 
-        <section className="coverage-section" aria-labelledby="coverage-title">
-          <div className="coverage-heading">
-            <p className="kicker">Current coverage</p>
-            <h2 id="coverage-title">Evidence by verdict</h2>
-          </div>
-          <div className="coverage-body">
-            <div className="metric-grid">
-              {verdictLabels.map((label) => (
-                <button
-                  className={`metric-card ${verdict === label ? "metric-card-active" : ""}`}
-                  key={label}
-                  type="button"
-                  aria-pressed={verdict === label}
-                  onClick={() => setVerdict(verdict === label ? "all" : label)}
-                >
-                  <strong>{counts[label]}</strong>
-                  <span>{label}</span>
+        {error && (
+          <section className="state-panel error-state" role="alert">
+            <h2>Couldn’t load the results</h2>
+            <p>Check your connection and try again. {error}</p>
+            <button type="button" className="button button-primary" onClick={() => setAttempt((value) => value + 1)}>Try again</button>
+          </section>
+        )}
+
+        {ready && rows.length === 0 && (
+          <section className="state-panel">
+            <h2>No results available yet</h2>
+            <a className="button" href={repository} target="_blank" rel="noreferrer">Open repository<ArrowUpRight size={16} aria-hidden="true" /></a>
+          </section>
+        )}
+
+        {ready && rows.length > 0 && (
+          <div className="reference-layout">
+            <div className="mobile-category">
+              <label className="sr-only" htmlFor="category-filter">Category</label>
+              <select id="category-filter" className="agent-select" value={category} onChange={(event) => setCategory(event.target.value)}>
+                <option value="all">All checks</option>
+                {availableCategories.map((group) => <option key={group.title} value={group.title}>{group.title}</option>)}
+              </select>
+            </div>
+            <nav className="category-nav" aria-label="Check categories">
+              <button type="button" aria-pressed={category === "all"} onClick={() => setCategory("all")}>
+                <span>All checks</span><span className="numeric">{new Set(rows.map((row) => row.check)).size}</span>
+              </button>
+              {availableCategories.map((group) => (
+                <button type="button" key={group.title} aria-pressed={category === group.title} onClick={() => setCategory(group.title)}>
+                  <span>{group.title}</span><span className="numeric">{group.checks.length}</span>
                 </button>
               ))}
-            </div>
-            <p className="coverage-note">
-              <strong>{evaluated}</strong> of {rows.length} rows evaluated.
-              {counts["NOT-EVALUATED"] > 0
-                ? <> <strong>{counts["NOT-EVALUATED"]}</strong> remain NOT-EVALUATED until a dedicated capture exists.</>
-                : rows.length > 0 ? " PASS means the captured telemetry met the check; FAIL identifies an observed gap." : ""}
-            </p>
-          </div>
-        </section>
+            </nav>
 
-        <section className="toolbar" aria-label="Matrix filters">
-          <label className="search-field">
-            <span>Search</span>
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Agent, gap, or impact"
-            />
-          </label>
-          <label>
-            <span>Agent</span>
-            <select value={agent} onChange={(event) => setAgent(event.target.value)}>
-              <option value="all">All agents</option>
-              {agents.map((name) => <option key={name} value={name}>{agentName(name)}</option>)}
-            </select>
-          </label>
-          <label>
-            <span>Verdict</span>
-            <select value={verdict} onChange={(event) => setVerdict(event.target.value as "all" | Verdict)}>
-              <option value="all">All verdicts</option>
-              {verdictLabels.map((name) => <option key={name} value={name}>{name}</option>)}
-            </select>
-          </label>
-          <button
-            className="clear-button"
-            type="button"
-            onClick={() => { setAgent("all"); setVerdict("all"); setQuery(""); }}
-          >
-            Clear
-          </button>
-        </section>
-
-        {error ? (
-          <div className="error-state" role="alert">Unable to load the matrix. {error}</div>
-        ) : (
-          <section className="matrix-panel" aria-labelledby="matrix-title">
-            <div className="matrix-heading">
-              <div>
-                <p className="kicker">Gap register</p>
-                <h2 id="matrix-title">Agent results</h2>
-              </div>
-              <div className="matrix-actions">
-                <p className="result-count" aria-live="polite">{filtered.length} rows</p>
-                <div className="view-switch" role="group" aria-label="Display view">
-                  <button type="button" className="clear-button" aria-pressed={view === "compare"} onClick={() => setView("compare")}>Compare</button>
-                  <button type="button" className="clear-button" aria-pressed={view === "list"} onClick={() => setView("list")}>List</button>
+            <section className="results-section" id="results" aria-label="Telemetry results">
+              <div className="toolbar" role="search" aria-label="Filter results">
+                <div className="search-field">
+                  <Search size={17} aria-hidden="true" />
+                  <label className="sr-only" htmlFor="result-search">Search results</label>
+                  <input
+                    ref={searchRef}
+                    id="result-search"
+                    type="search"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape" && query) {
+                        event.preventDefault();
+                        setQuery("");
+                      }
+                    }}
+                    placeholder="Search"
+                    aria-keyshortcuts="/"
+                  />
+                  {query && (
+                    <button type="button" className="clear-search" aria-label="Clear search" onClick={() => { setQuery(""); searchRef.current?.focus(); }}>
+                      <X size={15} aria-hidden="true" />
+                    </button>
+                  )}
                 </div>
-                <button type="button" className="clear-button" disabled={filtered.length === 0} onClick={() => downloadRows(filtered, "csv")}>Download CSV</button>
-                <button type="button" className="clear-button" disabled={filtered.length === 0} onClick={() => downloadRows(filtered, "json")}>Download JSON</button>
+                <label className="sr-only" htmlFor="agent-filter">Agent</label>
+                <select id="agent-filter" className="agent-select" value={agent} onChange={(event) => setAgent(event.target.value)}>
+                  <option value="all">All agents</option>
+                  {agents.map((name) => <option key={name} value={name}>{agentName(name)}</option>)}
+                </select>
+                <Menu.Root>
+                  <Menu.Trigger className="button export-button" disabled={filtered.length === 0}>
+                    <Download size={16} aria-hidden="true" />Export
+                  </Menu.Trigger>
+                  <Menu.Portal>
+                    <Menu.Positioner className="menu-positioner" sideOffset={6} align="end">
+                      <Menu.Popup className="menu">
+                        <Menu.Item className="menu-item" onClick={() => downloadRows(ordered, "csv")}>Download CSV</Menu.Item>
+                        <Menu.Item className="menu-item" onClick={() => downloadRows(ordered, "json")}>Download JSON</Menu.Item>
+                      </Menu.Popup>
+                    </Menu.Positioner>
+                  </Menu.Portal>
+                </Menu.Root>
               </div>
-            </div>
 
-            {filtered.length === 0 ? (
-              <p className="empty-state">{rows.length === 0 ? "Loading results…" : "No results match these filters. Clear the filters to see all results."}</p>
-            ) : view === "compare" ? (
-              <div className="comparison-scroll">
-                <table className="comparison-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">What was checked</th>
-                      {visibleAgents.map((name) => {
-                        const version = rows.find((row) => row.agent === name && row.agent_version)?.agent_version;
-                        return (
-                          <th scope="col" key={name}>
-                            {agentName(name)}
-                            {version ? <small>{version}</small> : null}
-                          </th>
-                        );
-                      })}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {checks.map((check) => (
-                      <tr key={check}>
-                        <th scope="row">
-                          <strong>{checkTitle(check)}</strong>
-                          <small>{check}</small>
-                        </th>
+              <div className="results-subtoolbar">
+                <div className="filter-group" role="group" aria-label="Filter by result">
+                  {filterOptions.map((option) => {
+                    const count = option === "all" ? scoped.length : scoped.filter((row) => row.verdict === option).length;
+                    const label = option === "all" ? "All" : option === "FAIL" ? "Gaps" : verdictLabels[option];
+                    return (
+                      <button type="button" key={option} className="filter-button" aria-pressed={verdict === option} onClick={() => setVerdict(option)}>
+                        {label}<span className="filter-count numeric">{count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="view-actions">
+                  {hasFilters && <button type="button" className="text-button" onClick={clearFilters}>Clear filters</button>}
+                  <div className="segmented" role="group" aria-label="Display view">
+                    <button type="button" aria-label="Matrix" title="Matrix" aria-pressed={view === "compare"} onClick={() => setView("compare")}>
+                      <Columns3 size={16} aria-hidden="true" />
+                    </button>
+                    <button type="button" aria-label="List" title="List" aria-pressed={view === "list"} onClick={() => setView("list")}>
+                      <List size={17} aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <p className="sr-only" aria-live="polite">{filtered.length} {filtered.length === 1 ? "result" : "results"}</p>
+              {unresolved > 0 && <p className="unresolved">{unresolved} unresolved {unresolved === 1 ? "result" : "results"}</p>}
+
+              {filtered.length === 0 ? (
+                <div className="state-panel empty-state">
+                  <h2>No matching results</h2>
+                  <button type="button" className="button" onClick={clearFilters}>Clear filters</button>
+                </div>
+              ) : view === "compare" ? (
+                <div className="comparison-container">
+                  <table className="comparison-table">
+                    <caption className="sr-only">Telemetry results for each check and coding agent</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col" className="check-column"><span className="table-agent">Check</span></th>
                         {visibleAgents.map((name) => {
-                          const row = filtered.find((item) => item.agent === name && item.check === check);
+                          const agentRows = rows.filter((row) => row.agent === name);
+                          const passed = agentRows.filter((row) => row.verdict === "PASS").length;
                           return (
-                            <td key={name}>
-                              {row ? (
-                                <button
-                                  type="button"
-                                  className="comparison-cell"
-                                  onClick={() => openRow(row)}
-                                  aria-label={`${agentName(name)}: ${checkTitle(check)}, ${row.verdict}. View details`}
-                                >
-                                  <span className={`verdict verdict-${verdictClass(row.verdict)}`}>{row.verdict}</span>
-                                </button>
-                              ) : <span className="no-match" aria-label="No matching result">—</span>}
-                            </td>
+                            <th scope="col" key={name}>
+                              <span className="table-agent">{agentName(name)}</span>
+                              <span className="table-agent-meta numeric">
+                                <span>{versionOf(name) || "Unknown"}</span>
+                                <span>{passed}/{agentRows.length} passed</span>
+                              </span>
+                            </th>
                           );
                         })}
                       </tr>
+                    </thead>
+                    {groups.map((group) => (
+                      <tbody key={group.title}>
+                        <tr className="group-row">
+                          <th scope="rowgroup" colSpan={visibleAgents.length + 1}>{group.title}</th>
+                        </tr>
+                        {group.checks.map((check) => (
+                          <tr key={check} className="check-row">
+                            <th scope="row" className="check-column">{checkTitle(check)}</th>
+                            {visibleAgents.map((name) => {
+                              const row = filtered.find((item) => item.agent === name && item.check === check);
+                              return (
+                                <td key={name}>
+                                  {row ? (
+                                    <button type="button" className={`result-cell result-${row.verdict === "PASS" ? "pass" : row.verdict === "FAIL" ? "fail" : "pending"}`}
+                                      onClick={() => openRow(row)}
+                                      aria-label={`${agentName(name)}: ${checkTitle(check)}, ${verdictLabels[row.verdict]}. View details`}>
+                                      <VerdictBadge verdict={row.verdict} />
+                                    </button>
+                                  ) : (
+                                    <span className="no-match"><span aria-hidden="true">—</span><span className="sr-only">No matching result</span></span>
+                                  )}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
                     ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div className="matrix-table" role="table" aria-label="Agent telemetry gap matrix">
-                <div className="matrix-header" role="row">
-                  <span role="columnheader">Agent</span>
-                  <span role="columnheader">Gap check</span>
-                  <span role="columnheader">Verdict</span>
+                  </table>
+
+                  <div className="mobile-comparison">
+                    {groups.map((group) => (
+                      <section className="mobile-group" key={group.title} aria-label={group.title}>
+                        <h2>{group.title}</h2>
+                        <ul>
+                          {group.checks.map((check) => (
+                            <li key={check}>
+                              <h3>{checkTitle(check)}</h3>
+                              <div className={visibleAgents.length === 1 ? "mobile-results single" : "mobile-results"}>
+                                {visibleAgents.map((name) => {
+                                  const row = filtered.find((item) => item.agent === name && item.check === check);
+                                  if (!row) return null;
+                                  return (
+                                    <button type="button" className="mobile-result" key={name} onClick={() => openRow(row)}>
+                                      <span className="mobile-agent">{agentName(name)}</span>
+                                      <VerdictBadge verdict={row.verdict} />
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    ))}
+                  </div>
                 </div>
-                <div role="rowgroup">
-                  {filtered.map((row) => (
-                    <button
-                      className="matrix-row"
-                      role="row"
-                      type="button"
-                      key={rowKey(row)}
-                      onClick={() => openRow(row)}
-                    >
-                      <span role="cell" className="agent-cell">
-                        <strong>{agentName(row.agent)}</strong>
-                        <small>{row.agent_version || "unversioned"}</small>
-                      </span>
-                      <span role="cell" className="check-cell">{checkTitle(row.check)}</span>
-                      <span role="cell"><span className={`verdict verdict-${verdictClass(row.verdict)}`}>{row.verdict}</span></span>
-                    </button>
+              ) : (
+                <div className="list-container">
+                  {groups.map((group) => (
+                    <section className="list-group" key={group.title} aria-label={group.title}>
+                      <h2>{group.title}</h2>
+                      <ul>
+                        {ordered.filter((row) => group.checks.includes(row.check)).map((row) => (
+                          <li key={rowKey(row)}>
+                            <button type="button" className="list-row" onClick={() => openRow(row)}>
+                              <span className="list-main">
+                                <span className="list-title">{checkTitle(row.check)}</span>
+                                <span className="list-impact">{finding(row)}</span>
+                              </span>
+                              <span className="list-agent">{agentName(row.agent)}</span>
+                              <span className="list-status"><VerdictBadge verdict={row.verdict} /></span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
                   ))}
                 </div>
+              )}
+
+              <div className="mobile-versions">
+                {visibleAgents.map((name) => (
+                  <span key={name}>{agentName(name)} <code>{versionOf(name) || "Unknown"}</code></span>
+                ))}
               </div>
-            )}
-          </section>
+            </section>
+          </div>
         )}
       </main>
 
-      {selected ? (
-        <div className="drawer-backdrop" onMouseDown={(event) => {
-          if (event.target === event.currentTarget) setSelected(null);
-        }}>
-          <aside ref={drawer} className="detail-drawer" aria-label="Row evidence" role="dialog" aria-modal="true">
-            <button ref={closeButton} className="drawer-close" type="button" onClick={() => setSelected(null)} aria-label="Close row evidence">×</button>
-            <p className="kicker">Evidence row</p>
-            <h2>{checkTitle(selected.check)}</h2>
-            <p className="drawer-agent">{agentName(selected.agent)} · {selected.agent_version || "unversioned"}</p>
-            <span className={`verdict verdict-${verdictClass(selected.verdict)}`}>{selected.verdict}</span>
-            <div className="detail-block">
-              <p className="detail-label">What was observed</p>
-              <p>{selected.reason || "No reason recorded."}</p>
-            </div>
-            {selectedGuide ? (
-              <>
-                <div className="detail-block">
-                  <p className="detail-label">Why it matters</p>
-                  <p>{selectedGuide.impact}</p>
-                </div>
-                <div className="detail-block">
-                  <p className="detail-label">What to do</p>
-                  <p>{selectedGuide.action}</p>
-                </div>
-              </>
-            ) : null}
-            {selected.capture ? (
-              <div className="detail-block">
-                <p className="detail-label">Capture</p>
-                <div className="detail-links">
-                  <a className="detail-link" href={`${import.meta.env.BASE_URL}${selected.capture}`} target="_blank" rel="noreferrer">Open raw evidence <span aria-hidden="true">↗</span></a>
-                  {supportingEvidence ? (
-                    <a className="detail-link" href={`${import.meta.env.BASE_URL}${supportingEvidence}`} target="_blank" rel="noreferrer">Open test observations <span aria-hidden="true">↗</span></a>
-                  ) : null}
-                </div>
-              </div>
-            ) : null}
-            {selected.reproduce ? (
-              <div className="detail-block">
-                <p className="detail-label">Reproduce</p>
-                <code className="command">{selected.reproduce}</code>
-                <button type="button" className="clear-button copy-button" onClick={() => void copy(selected.reproduce ?? "", "Command copied.")}>Copy command</button>
-              </div>
-            ) : null}
-            <div className="detail-block">
-              <a className="detail-link" href={`#evidence=${rowKey(selected)}`} onClick={(event) => {
-                event.preventDefault();
-                const url = new URL(window.location.href);
-                url.hash = `evidence=${rowKey(selected)}`;
-                window.history.replaceState(null, "", url);
-                void copy(url.toString(), "Link copied.");
-              }}>Copy link to this result</a>
-              <p className="copy-status" role="status">{copyStatus}</p>
-            </div>
-          </aside>
-        </div>
-      ) : null}
+      <footer className="container footer">
+        <a href={repository} target="_blank" rel="noreferrer">
+          Source and captures<ArrowUpRight size={14} aria-hidden="true" />
+          <span className="sr-only"> (opens in a new tab)</span>
+        </a>
+      </footer>
+
+      <Details selected={selected} rows={rows} navigation={ordered} agents={agents}
+        returnFocus={returnFocus} onSelect={openRow} onClose={closeRow} />
     </div>
   );
 }

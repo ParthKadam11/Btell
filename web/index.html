@@ -1,11 +1,20 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" dir="ltr">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#111611" />
-    <meta name="description" content="Version-pinned evidence for coding-agent OpenTelemetry gaps." />
-    <title>Agent Telemetry Matrix</title>
+    <meta name="theme-color" content="#f1ecdf" />
+    <meta name="description" content="Compare coding-agent OpenTelemetry results and inspect the evidence behind every check." />
+    <title>Btell · Agent telemetry</title>
+    <script>
+      (function () {
+        var theme = "system";
+        try { theme = localStorage.getItem("btell-theme") || "system"; } catch (e) {}
+        var dark = theme === "dark" || (theme !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+        document.querySelector('meta[name="theme-color"]').setAttribute("content", dark ? "#172321" : "#f1ecdf");
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
