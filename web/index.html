@@ -3,16 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f1ecdf" />
+    <meta name="theme-color" content="#ffffff" />
     <meta name="description" content="Drop a coding-agent OpenTelemetry capture and see which of the 13 checks fail, with the deciding record and a suggested fix." />
     <title>Btell · Test your harness</title>
     <script>
       (function () {
-        var theme = "system";
-        try { theme = localStorage.getItem("btell-theme") || "system"; } catch (e) {}
-        var dark = theme === "dark" || (theme !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        var theme = "light";
+        try { theme = localStorage.getItem("btell-theme") || "light"; } catch (e) {}
+        var dark = theme === "dark";
         document.documentElement.dataset.theme = dark ? "dark" : "light";
-        document.querySelector('meta[name="theme-color"]').setAttribute("content", dark ? "#172321" : "#f1ecdf");
+        document.querySelector('meta[name="theme-color"]').setAttribute("content", dark ? "#172321" : "#ffffff");
       })();
     </script>
   </head>

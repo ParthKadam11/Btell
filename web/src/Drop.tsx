@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, Moon, Sun } from "lucide-react";
+import { ArrowUpRight, FileUp, Moon, Sun } from "lucide-react";
 import { checkCommand, detectedLabel, evaluateReport } from "./check";
 import type { OwnReport } from "./check";
 import { categories, useTheme, VerdictBadge } from "./shared";
@@ -7,6 +7,7 @@ import { checkTitle } from "./guide";
 import type { OwnFile } from "./types";
 import { unzip } from "./unzip";
 
+const homePath = import.meta.env.BASE_URL;
 const matrixPath = `${import.meta.env.BASE_URL}matrix`;
 const exampleSets: Record<string, string[]> = {
   "codex-cli": [
@@ -120,6 +121,8 @@ export default function Drop() {
 
   const results = report?.results ?? null;
   const failed = results?.filter((item) => item.verdict === "FAIL").length ?? 0;
+  const passed = results?.filter((item) => item.verdict === "PASS").length ?? 0;
+  const pending = results?.filter((item) => item.verdict === "NOT-EVALUATED").length ?? 0;
   const groups = useMemo(() => categories.map((category) => ({
     title: category.title,
     rows: (results ?? []).filter((item) => category.checks.includes(item.check)),
@@ -133,10 +136,7 @@ export default function Drop() {
       }}>Skip to main content</a>
       <header className="masthead">
         <div className="container masthead-inner">
-          <div className="masthead-copy">
-            <h1>Test your harness</h1>
-            <p>Drop an OpenTelemetry capture from any coding agent. Btell runs the 13 checks in your browser and names the record that decided each one.</p>
-          </div>
+          <a className="wordmark" href={homePath}>Btell</a>
           <div className="header-actions">
             <a className="button" href={matrixPath}>Published matrix</a>
             <button type="button" className="icon-button theme-button"
@@ -149,6 +149,10 @@ export default function Drop() {
         </div>
       </header>
       <main id="main" className="container drop-main" tabIndex={-1}>
+        <section className="drop-hero">
+          <h1>Test your harness</h1>
+          <p>Drop an OpenTelemetry capture from any coding agent. Btell runs the 13 checks in your browser and names the record that decided each one.</p>
+        </section>
         <label
           className={`drop-zone${dragging ? " drop-zone-active" : ""}`}
           onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
@@ -165,8 +169,11 @@ export default function Drop() {
             void importList(event.dataTransfer.files);
           }}
         >
-          <span>Drop an OTLP JSON file, a zip, or a folder of captures here, or choose a file.</span>
-          <input type="file" multiple accept=".json,.jsonl,.ndjson,.zip,application/json,application/zip" onChange={(event) => {
+          <FileUp size={28} aria-hidden="true" />
+          <span className="drop-zone-title">Drop a capture here</span>
+          <span className="drop-zone-copy">OTLP JSON, a zip, or a folder of captures. The file stays in your browser.</span>
+          <span className="button button-primary">Choose a file</span>
+          <input className="sr-only" type="file" multiple accept=".json,.jsonl,.ndjson,.zip,application/json,application/zip" onChange={(event) => {
             void importList(event.target.files ?? undefined);
             event.target.value = "";
           }} />
@@ -181,13 +188,24 @@ export default function Drop() {
           </label>
           <button type="button" className="button" onClick={() => { void loadExample(); }}>Try the Codex CLI example</button>
         </div>
+        {!results && (
+          <ol className="drop-steps">
+            <li className="drop-step"><strong>1. Export telemetry</strong><span>Save the collector output as OTLP JSON, or use a folder of scenario captures.</span></li>
+            <li className="drop-step"><strong>2. Drop the file</strong><span>The checks run in this browser. Nothing is uploaded.</span></li>
+            <li className="drop-step"><strong>3. Read the report</strong><span>Each card names the verdict, the deciding record, and a suggested fix.</span></li>
+          </ol>
+        )}
         {error && <p className="evidence-error" role="alert">{error}</p>}
         {results && report && (
           <section className="drop-results" aria-live="polite">
-            <p className="report-meta">checks_version: {report.checksVersion}</p>
-            <p className="report-meta">detected: {detectedLabel(report.detected)}</p>
+            <p className="report-meta">Checks version {report.checksVersion} · Detected {detectedLabel(report.detected)}</p>
             {report.banner && <p className="convention-banner" role="status">{report.banner}</p>}
             <h2>{report.banner ? "This capture cannot be scored yet" : `${failed} of 13 checks failed on your capture`}</h2>
+            <div className="report-summary">
+              <span className="report-stat">{failed} failed</span>
+              <span className="report-stat">{passed} passed</span>
+              <span className="report-stat">{pending} pending</span>
+            </div>
             <p>{label}. Failed checks name the span or log, the excerpt, and the fix. Checks the capture cannot decide stay unevaluated.</p>
             {groups.map((group) => (
               <section key={group.title} className="report-group">

@@ -291,6 +291,7 @@ function App() {
       <header className="masthead">
         <div className="container masthead-inner">
           <div className="masthead-copy">
+            <a className="wordmark" href={import.meta.env.BASE_URL}>Btell</a>
             <h1>What we found on the four biggest agents</h1>
             <p>Each result names the record, attribute, and count that decided it. Select a result for the captured fields.</p>
             {checksVersion && <p className="capture-date">checks_version: {checksVersion}</p>}

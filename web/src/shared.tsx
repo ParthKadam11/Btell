@@ -77,29 +77,26 @@ export function useMediaQuery(query: string) {
   return matches;
 }
 
-export type Theme = "system" | "light" | "dark";
+export type Theme = "light" | "dark";
 
 export function useTheme() {
   const [theme, setTheme] = useState<Theme>(() => {
     try {
-      const saved = localStorage.getItem("btell-theme");
-      return saved === "light" || saved === "dark" ? saved : "system";
+      return localStorage.getItem("btell-theme") === "dark" ? "dark" : "light";
     } catch {
-      return "system";
+      return "light";
     }
   });
-  const systemDark = useMediaQuery("(prefers-color-scheme: dark)");
-  const resolved = theme === "system" ? (systemDark ? "dark" : "light") : theme;
+  const resolved = theme;
 
   useEffect(() => {
     document.documentElement.dataset.theme = resolved;
     document.querySelector('meta[name="theme-color"]')?.setAttribute(
       "content",
-      resolved === "dark" ? "#172321" : "#f1ecdf",
+      resolved === "dark" ? "#172321" : "#ffffff",
     );
     try {
-      if (theme === "system") localStorage.removeItem("btell-theme");
-      else localStorage.setItem("btell-theme", theme);
+      localStorage.setItem("btell-theme", theme);
     } catch {
       // The selected theme still applies when browser storage is unavailable.
     }
