@@ -19,7 +19,7 @@ Existing archives are reused. Add `--force` to record a new capture.
 
 ```powershell
 go run ./cmd/runner matrix --require-complete
-python scripts/inspect.py matrix
+python scripts/inspect_captures.py matrix
 ```
 
 An absent capture stays NOT-EVALUATED, and the completeness gate fails.
