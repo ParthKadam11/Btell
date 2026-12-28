@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Menu } from "@base-ui/react/menu";
 import {
-  ArrowUpRight, Columns3, Download, List, Moon, Search, Sun, X,
+  ArrowUpRight, Columns3, Download, List, Search, X,
 } from "lucide-react";
 import { loadMatrix, loadReference } from "./data";
 import { Panels } from "./Panels";
@@ -9,10 +9,11 @@ import type { Panel } from "./Panels";
 import { dateLabel, fieldSummary, keyOf } from "./reference";
 import type { Reference } from "./reference";
 import { Details } from "./Details";
+import { SiteHeader } from "./SiteHeader";
 import { finding } from "./capture";
 import { agentName, checkTitle, downloadRows, guides } from "./guide";
 import {
-  allVerdicts, categories, groupChecks, rowKey, useTheme, VerdictBadge, verdictLabels,
+  allVerdicts, categories, groupChecks, rowKey, VerdictBadge, verdictLabels,
 } from "./shared";
 import type { MatrixRow, Verdict } from "./types";
 
@@ -85,7 +86,6 @@ function App() {
   const [query, setQuery] = useState(initial.query);
   const [view, setView] = useState<"compare" | "list">(initial.view);
   const [selected, setSelected] = useState<MatrixRow | null>(null);
-  const { setTheme, resolved } = useTheme();
   useEffect(() => { document.title = "Btell · What we found on the four biggest agents"; }, []);
   const searchRef = useRef<HTMLInputElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -288,33 +288,20 @@ function App() {
         document.getElementById("main")?.focus();
       }}>Skip to main content</a>
 
-      <header className="masthead">
-        <div className="container masthead-inner">
-          <div className="masthead-copy">
-            <a className="wordmark" href={import.meta.env.BASE_URL}>Btell</a>
-            <h1>What we found on the four biggest agents</h1>
-            <p>Each result names the record, attribute, and count that decided it. Select a result for the captured fields.</p>
-            {checksVersion && <p className="capture-date">checks_version: {checksVersion}</p>}
-            {reference && <p className="capture-date">
-              Tests used predefined responses from a local model
-              {testSystems.length === 1 ? ` on ${testSystems[0]}` : ""}.
-              {" "}Latest test: {dateLabel(Object.values(reference.current)
-                .map((item) => item.detail.conditions.captured_at).filter(Boolean).sort().at(-1) ?? "")}
-            </p>}
-          </div>
-          <div className="header-actions">
-            <a className="button" href={import.meta.env.BASE_URL}>Test your harness</a>
-            <button type="button" className="icon-button theme-button"
-              aria-label={resolved === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-              title={resolved === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-              onClick={() => setTheme(resolved === "dark" ? "light" : "dark")}>
-              {resolved === "dark" ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
-            </button>
-          </div>
-        </div>
-      </header>
+      <SiteHeader current="matrix" />
 
       <main id="main" className="container" tabIndex={-1}>
+        <section className="page-intro">
+          <h1>What we found on the four biggest agents</h1>
+          <p>Each result names the record, attribute, and count that decided it. Select a result for the captured fields.</p>
+          {checksVersion && <p className="capture-date">checks_version: {checksVersion}</p>}
+          {reference && <p className="capture-date">
+            Tests used predefined responses from a local model
+            {testSystems.length === 1 ? ` on ${testSystems[0]}` : ""}.
+            {" "}Latest test: {dateLabel(Object.values(reference.current)
+              .map((item) => item.detail.conditions.captured_at).filter(Boolean).sort().at(-1) ?? "")}
+          </p>}
+        </section>
         {loading && (
           <div className="loading-state" role="status">
             <span className="sr-only">Loading results…</span>

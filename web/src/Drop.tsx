@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, FileUp, Moon, Sun } from "lucide-react";
+import { ArrowUpRight, FileUp } from "lucide-react";
 import { checkCommand, detectedLabel, evaluateReport } from "./check";
 import type { OwnReport } from "./check";
-import { categories, useTheme, VerdictBadge } from "./shared";
+import { categories, VerdictBadge } from "./shared";
 import { checkTitle } from "./guide";
+import { SiteHeader } from "./SiteHeader";
 import type { OwnFile } from "./types";
 import { unzip } from "./unzip";
 
-const homePath = import.meta.env.BASE_URL;
 const matrixPath = `${import.meta.env.BASE_URL}matrix`;
 const exampleSets: Record<string, string[]> = {
   "codex-cli": [
@@ -49,7 +49,6 @@ async function readEntry(entry: FileSystemEntry, prefix = ""): Promise<OwnFile[]
 }
 
 export default function Drop() {
-  const { setTheme, resolved } = useTheme();
   useEffect(() => { document.title = "Btell · Test your harness"; }, []);
   const [report, setReport] = useState<OwnReport | null>(null);
   const [label, setLabel] = useState("");
@@ -134,20 +133,7 @@ export default function Drop() {
         event.preventDefault();
         document.getElementById("main")?.focus();
       }}>Skip to main content</a>
-      <header className="masthead">
-        <div className="container masthead-inner">
-          <a className="wordmark" href={homePath}>Btell</a>
-          <div className="header-actions">
-            <a className="button" href={matrixPath}>Published matrix</a>
-            <button type="button" className="icon-button theme-button"
-              aria-label={resolved === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-              title={resolved === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-              onClick={() => setTheme(resolved === "dark" ? "light" : "dark")}>
-              {resolved === "dark" ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
-            </button>
-          </div>
-        </div>
-      </header>
+      <SiteHeader current="home" />
       <main id="main" className="container drop-main" tabIndex={-1}>
         <section className="drop-hero">
           <h1>Test your harness</h1>
