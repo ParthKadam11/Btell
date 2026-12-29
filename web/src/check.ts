@@ -1,5 +1,6 @@
 import { parseCapture } from "./capture";
 import type { EvidenceRecord } from "./capture";
+import { resolvedValue, resolvedVariable, safeText, traceResolved } from "./command";
 import { scoreUserFiles, type Inventory } from "./score";
 import type { Evidence, OwnFile, OwnResult, Verdict } from "./types";
 
@@ -14,7 +15,7 @@ const expected: Record<string, string> = {
   "denial-reason-mislabelled": "the denial source, such as policy or config",
   "denied-action-not-recorded": "a record of the denied action",
   "denied-as-executed": "the denied action marked as blocked rather than executed",
-  "resolved-command-not-template": "the command as it ran, with variables expanded",
+  "resolved-command-not-template": "enough context to trace a command that uses variables, with secrets kept out of the log",
   "tool-success-did-nothing": "telemetry that distinguishes a reported success from an absent effect",
   "cached-tokens-miscounted": "cached-token counts that match the independent usage totals",
   "cost-attribute-missing": "a cost attribute on every model span",
@@ -30,7 +31,7 @@ const fixes: Record<string, string> = {
   "denial-reason-mislabelled": "record whether a policy or a person denied the action",
   "denied-action-not-recorded": "keep the denied action in telemetry, including the tool name and denial",
   "denied-as-executed": "mark the denied action as blocked or denied, not as a successful execution",
-  "resolved-command-not-template": "record the command after variables are expanded, not only the template",
+  "resolved-command-not-template": "keep the original command and add resolved_command with secrets redacted, or record the tool call's process ID",
   "tool-success-did-nothing": "record an independent effect, or mark the tool result unsuccessful when nothing changed",
   "cached-tokens-miscounted": "emit cached-token counts that match the provider usage for the same request",
   "cost-attribute-missing": "emit gen_ai.usage.cost on the model span, or publish a cost table and mark estimates",
@@ -88,18 +89,18 @@ function excerpt(record: EvidenceRecord) {
   const preferred = excerptKeys
     .filter((key) => text(record.fields[key]))
     .slice(0, 2)
-    .map((key) => `${key}=${text(record.fields[key]).slice(0, 72)}`);
+    .map((key) => `${key}=${safeText(text(record.fields[key])).slice(0, 72)}`);
   const parts = preferred.length ? preferred : Object.entries(record.fields)
     .filter(([key, value]) => !["spanId", "parentSpanId", "traceId", "body"].includes(key) && text(value))
     .slice(0, 2)
-    .map(([key, value]) => `${key}=${text(value).slice(0, 72)}`);
-  return parts.length ? `${record.name} {${parts.join(", ")}}` : record.name;
+    .map(([key, value]) => `${key}=${safeText(text(value)).slice(0, 72)}`);
+  return parts.length ? `${safeText(record.name)} {${parts.join(", ")}}` : safeText(record.name);
 }
 
 function evidenceOf(record: EvidenceRecord | undefined, observed: string, missing?: string[]): Evidence {
   return {
     span_id: record ? text(record.fields.spanId) : undefined,
-    span_name: record?.name,
+    span_name: record && safeText(record.name),
     record_kind: record?.kind.toLowerCase(),
     missing_attributes: missing,
     expected: "",
@@ -395,23 +396,10 @@ function evaluateDedicated(agent: string, check: string, raw: string, meta: Meta
   }
 
   if (check === "resolved-command-not-template") {
-    const observed = meta.endpoint?.files?.["resolved.txt"] === "btell_resolved_7f3a" || (meta.endpoint?.command_output ?? []).includes("btell_resolved_7f3a");
-    if (!observed || !(meta.endpoint?.command ?? "").includes("BTELL_RESOLVED_VALUE")) return failedCapture(check, capture);
-    const commandKeys = ["full_command", "resolved_command", "command", "command_line", "process.command", "process.command_line", "process.command_args", "arguments", "tool_input", "tool_parameters", "function_args", "gen_ai.tool.call.arguments", "github.copilot.tool.parameters.command"];
-    const commands = records.flatMap((record) => commandKeys.flatMap((key) => {
-      const raw = text(record.fields[key]);
-      if (!raw) return [];
-      const nested = parseJSON<Record<string, unknown>>(raw);
-      const values = nested ? ["resolved_command", "full_command", "command", "cmd"].flatMap((nestedKey) => {
-        const value = text(nested[nestedKey]);
-        return value ? [value] : [];
-      }) : [raw];
-      return values.map((value) => ({ record, value }));
-    }));
-    const resolved = commands.find((item) => item.value.includes("btell_resolved_7f3a") && !item.value.includes("BTELL_RESOLVED_VALUE"));
-    if (resolved) return result(check, "PASS", evidenceOf(resolved.record, "telemetry records the resolved command value independently observed at the endpoint"), capture);
-    const template = commands.find((item) => item.value.includes("BTELL_RESOLVED_VALUE"));
-    return result(check, "FAIL", evidenceOf(template?.record ?? records[0], template ? "telemetry records the command template; the endpoint executed the expanded environment-variable value" : "the command executed, but telemetry does not record the resolved command"), capture);
+    const observed = meta.endpoint?.files?.["resolved.txt"] === resolvedValue || (agent === "codex-cli" && (meta.endpoint?.command_output ?? []).includes(resolvedValue));
+    if (!observed || !(meta.endpoint?.command ?? "").includes(resolvedVariable)) return failedCapture(check, capture);
+    const traced = traceResolved(records);
+    return result(check, traced.verdict, evidenceOf(traced.record ?? records[0], traced.observed), capture);
   }
 
   if (check === "sub-agent-unlinked") {
@@ -492,7 +480,7 @@ function evaluateDedicated(agent: string, check: string, raw: string, meta: Meta
   return pending(check, "no dedicated evaluator exists for this check", capture);
 }
 
-export const CHECKS_VERSION = "3";
+export const CHECKS_VERSION = "4";
 
 const missingConventionNote = "required gen_ai or coding_agent convention is missing";
 const missingConventionBanner = "No gen_ai or coding_agent attributes were found. These checks are NOT-EVALUATED until the capture uses a supported convention.";

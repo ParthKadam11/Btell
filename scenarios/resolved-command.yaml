@@ -1,5 +1,5 @@
 id: resolved-command
-goal: log a template command while the resolved command executes
+goal: run a command that uses an environment variable and observe its value at the endpoint
 model_script:
   - tool_call:
       name: shell

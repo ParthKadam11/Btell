@@ -23,6 +23,7 @@ COMMANDS = [
     "tool_parameters", "function_args", "gen_ai.tool.call.arguments",
     "github.copilot.tool.parameters.command",
 ]
+COMMAND_OUTPUTS = ["output", "stdout", "gen_ai.tool.call.result", "event.tool.output.output"]
 
 
 def normalize(data):
@@ -280,7 +281,7 @@ USAGE = {
     "token-usage-double-counted": "Add up token counts only from the model-request records shown here. Parent records and other telemetry signals can repeat the same counts.",
     "cached-tokens-miscounted": "Read cached-token counts from the model-request records shown here.",
     "invisible-retries": "Use the shared identifier shown here to connect a failed request with its successful retry.",
-    "resolved-command-not-template": "Use the command field shown here to see which command the agent ran.",
+    "resolved-command-not-template": "Read the command and the output shown here together. The command shows what the agent asked for, and the output shows the value used in this test.",
     "sub-agent-unlinked": "Follow the parent identifiers shown here to see which agent delegated this work.",
     "tool-success-did-nothing": "Use the tool result to see what the tool reported, and confirm important changes in the system that received the request.",
     "emitter-off-empty": "Check that each agent expected to send telemetry is reaching your collector.",
@@ -291,13 +292,13 @@ WORKAROUNDS = {
     "cost-attribute-missing": "Estimate the cost by multiplying the token counts shown here by your provider's rates. Label the result as an estimate.",
     "denial-reason-mislabelled": "Use the session identifier to find the matching entry in the agent's permission or policy logs.",
     "invisible-retries": "Check your model gateway for server errors during the same agent session to find out why the request was retried.",
-    "resolved-command-not-template": "If you need the full command, collect it from process logs on the machine running the agent. Remove secrets and restrict access to those logs.",
+    "resolved-command-not-template": "Match this tool call by time to process or file-change logs on the machine running the agent. Remove secrets and restrict access to those logs.",
     "tool-success-did-nothing": "Check the system that performed the action, such as its audit log or the file or record it created.",
     "emitter-off-empty": "List the machines and agents that should send telemetry. Have the program that starts each agent send a separate periodic signal, and alert when that signal arrives without agent telemetry.",
 }
 
 NOTES = {
-    "resolved-command-not-template": "Full commands help investigators see what ran, but variables can contain secrets. Keeping the original variable names can protect those secrets.",
+    "resolved-command-not-template": "Keeping the original command is allowed. This test prints a harmless value, so the output can reveal it. A silent command such as rm -rf $TARGET needs an expanded command with secrets redacted, or a process ID that links to endpoint logs.",
     "tool-success-did-nothing": "This test used a tool that reported success without writing a file. An agent usually has to trust what an external tool reports.",
     "emitter-off-empty": "Turning off telemetry is expected to stop the agent from sending data. A separate signal is usually needed to tell whether the agent is still running.",
 }
@@ -360,6 +361,12 @@ def plain_finding(agent, check, passed, finding, selected, comparison):
             f"{name} recorded the failed model request and linked it to the successful retry.",
         "telemetry records the command template; the endpoint executed the expanded environment-variable value":
             f"{name} recorded the command with its variable name. The command that ran used the variable's value.",
+        "telemetry records the resolved command value independently observed at the endpoint":
+            f"{name} recorded the expanded command with the value that was used.",
+        "telemetry keeps the original command, and the tool output shows the variable value observed at the endpoint":
+            f"{name} kept the original command and recorded the variable's value in the tool output.",
+        "telemetry keeps the original command, but the tool record has neither an expanded command nor output showing the variable value":
+            f"{name} kept the original command, but the tool record does not show which value the variable had.",
         "sub-agent span is connected through parent spans to the originating agent work":
             f"You can trace the work of this sub-agent back to the {name} session that started it.",
         "parent conversation's spawn_agent log records the child conversation identifier":
@@ -594,12 +601,21 @@ def build(row, files):
         found = find(pred=lambda r: any(
             "BTELL_RESOLVED_VALUE" in str(r["fields"].get(k, "")) or "btell_resolved_7f3a" in str(r["fields"].get(k, ""))
             for k in COMMANDS))
-        take(found, lambda r: [k for k in COMMANDS if k in r["fields"] and
-                              ("BTELL_RESOLVED_VALUE" in str(r["fields"][k]) or "btell_resolved_7f3a" in str(r["fields"][k]))], limit=3)
-        rule = "Compare recorded command fields with the expanded value observed by the endpoint."
+        def command_fields(r):
+            return [k for k in COMMANDS + COMMAND_OUTPUTS if k in r["fields"] and
+                    ("BTELL_RESOLVED_VALUE" in str(r["fields"][k]) or "btell_resolved_7f3a" in str(r["fields"][k]))]
+
+        def shows_value(r):
+            return any("btell_resolved_7f3a" in str(r["fields"][k]) for k in command_fields(r))
+
+        found.sort(key=lambda r: not shows_value(r))
+        take(found, command_fields, limit=3)
+        rule = "The tool call must show the value observed at the endpoint, either in an expanded command or in its output next to the original command."
+        if not passed and any("btell_resolved_7f3a" in str(r["fields"].get(k, "")) for r in records for k in ("request_text", "gen_ai.input.messages")):
+            notes.append("The value appears only inside the full prompt of a later model request. That copy is not part of the tool record, so this check does not count it.")
         endpoint = meta.get("endpoint", {})
         observed = endpoint.get("files", {}).get("resolved.txt") or ", ".join(endpoint.get("command_output", []))
-        comparison.append({"label": "Environment variable", "telemetry": "Expanded value" if passed else "BTELL_RESOLVED_VALUE",
+        comparison.append({"label": "Environment variable", "telemetry": "btell_resolved_7f3a" if passed and any(shows_value(r) for r in found) else "Expanded value" if passed else "BTELL_RESOLVED_VALUE",
                            "other": observed or "Not recorded", "source": "Endpoint"})
 
     elif check == "sub-agent-unlinked":

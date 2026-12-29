@@ -56,7 +56,7 @@ func FixLine(check string) string {
 	case CheckDeniedAsExecuted:
 		return "mark the denied action as blocked or denied, not as a successful execution"
 	case CheckResolvedCommand:
-		return "record the command after variables are expanded, not only the template"
+		return "keep the original command and add resolved_command with secrets redacted, or record the tool call's process ID"
 	case CheckToolNoEffect:
 		return "record an independent effect, or mark the tool result unsuccessful when nothing changed"
 	case CheckCachedUsageMiscounted:
@@ -90,7 +90,7 @@ func ExpectedLine(check string) string {
 	case CheckDeniedAsExecuted:
 		return "the denied action marked as blocked rather than executed"
 	case CheckResolvedCommand:
-		return "the command as it ran, with variables expanded"
+		return "enough context to trace a command that uses variables, with secrets kept out of the log"
 	case CheckToolNoEffect:
 		return "telemetry that distinguishes a reported success from an absent effect"
 	case CheckCachedUsageMiscounted:
@@ -141,6 +141,13 @@ func Explain(agent, check string, verdict Verdict, capture []byte, usage *Usage)
 		return explainCost(agent, verdict, records, chosen, evidence)
 	case CheckApprovalGatedNoDecision:
 		return explainApproval(agent, verdict, records, chosen, evidence)
+	case CheckResolvedCommand:
+		if traced, reason, record := traceResolved(records); record != nil && traced == verdict {
+			applyRecord(&evidence, record)
+			evidence.Observed = reason
+			return evidence, false
+		}
+		return explainDefault(agent, check, verdict, records, chosen, evidence)
 	case CheckUsageDoubleCounted, CheckCachedUsageMiscounted:
 		evidence.Observed = tokenObserved(check, records, usage, chosen)
 		return evidence, chosen == nil && decidedVerdict(verdict)
@@ -158,7 +165,7 @@ func applyRecord(evidence *Evidence, chosen *evidenceRecord) {
 		return
 	}
 	evidence.SpanID = chosen.SpanID
-	evidence.SpanName = chosen.Name
+	evidence.SpanName = safeName(chosen.Name)
 	evidence.RecordKind = chosen.Kind
 	evidence.Excerpt = excerptOf(*chosen)
 }
@@ -426,17 +433,17 @@ func describeRecord(record evidenceRecord, count int) string {
 		noun += "s"
 	}
 	if attrs == "" {
-		return fmt.Sprintf("%s %s (%d %s)", record.Kind, record.Name, count, noun)
+		return fmt.Sprintf("%s %s (%d %s)", record.Kind, safeName(record.Name), count, noun)
 	}
-	return fmt.Sprintf("%s %s: %s (%d %s)", record.Kind, record.Name, attrs, count, noun)
+	return fmt.Sprintf("%s %s: %s (%d %s)", record.Kind, safeName(record.Name), attrs, count, noun)
 }
 
 func excerptOf(record evidenceRecord) string {
 	attrs := excerptAttrs(record)
 	if attrs == "" {
-		return record.Name
+		return safeName(record.Name)
 	}
-	return fmt.Sprintf("%s {%s}", record.Name, attrs)
+	return fmt.Sprintf("%s {%s}", safeName(record.Name), attrs)
 }
 
 func excerptAttrs(record evidenceRecord) string {
@@ -456,7 +463,7 @@ func excerptAttrs(record evidenceRecord) string {
 		if value == "" {
 			continue
 		}
-		parts = append(parts, key+"="+shortAttr(value))
+		parts = append(parts, key+"="+shortAttr(safeExcerptValue(record, key, value)))
 		if len(parts) == excerptAttrLimit {
 			break
 		}

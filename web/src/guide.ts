@@ -53,9 +53,9 @@ export const guides: Record<string, Guide> = {
     action: "Correlate agent telemetry with model gateway or provider error logs to find failed attempts.",
   },
   "resolved-command-not-template": {
-    title: "Can you see the command as it ran?",
-    impact: "If the recorded command contains variables, you cannot see which values were used when it ran.",
-    action: "Correlate tool events with endpoint process logs, and redact sensitive values before storing expanded commands.",
+    title: "Can you trace what a command with variables did?",
+    impact: "A command such as rm -rf $TARGET hides its target. Without more context on the tool record, you cannot tell what it affected.",
+    action: "Keep the original command. Add an expanded copy with secrets redacted, or the process ID so you can match it to endpoint logs.",
   },
   "sub-agent-unlinked": {
     title: "Can you trace work delegated to sub-agents?",

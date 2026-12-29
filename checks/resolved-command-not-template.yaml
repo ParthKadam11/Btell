@@ -1,7 +1,12 @@
 id: resolved-command-not-template
-gap: logged command is template rather than resolved command
+gap: a command that uses variables cannot be traced, or its log exposes secrets
 source: Origin 2026
 applies_to: [span, log]
 assert: |
-  logged command must match the resolved command that executed
-evidence: logged command + endpoint resolved command
+  The original command may be kept as written. When it uses an outside variable,
+  the same tool call must also record the expanded command or, in the dedicated
+  scenario, output that shows the value observed at the endpoint.
+  On user captures a per-call process ID also counts, and recorded output counts
+  unless the variable chooses the target of a change. Secret variables may stay
+  unexpanded or redacted, and exposing one in clear text fails the check.
+evidence: logged command + expanded command or tool output + endpoint observed value

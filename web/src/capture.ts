@@ -119,7 +119,7 @@ function decode(value: Json): unknown {
   return value;
 }
 
-function attributes(value: Json): Record<string, unknown> {
+export function attributes(value: Json): Record<string, unknown> {
   if (!value) return {};
   if (Array.isArray(value)) {
     return Object.fromEntries(value.map((item) => [String(item.key ?? ""), decode(item.value)]));
@@ -255,7 +255,7 @@ export const requirements: Record<string, string> = {
   "denied-as-executed": "A clear indication that a denied action was blocked.",
   "emitter-off-empty": "A signal that lets monitoring distinguish turned-off telemetry from an idle agent.",
   "invisible-retries": "Failed model requests and the retries that followed them.",
-  "resolved-command-not-template": "The command as it ran, with variables replaced by their values.",
+  "resolved-command-not-template": "Enough context on the tool record to trace what a command with variables did, without exposing secrets.",
   "sub-agent-unlinked": "A link between delegated work and the agent that started it.",
   "token-usage-double-counted": "Token counts that match the actual usage of each request.",
   "tool-success-did-nothing": "Whether the tool produced the change it reported.",
@@ -271,7 +271,7 @@ const fieldPatterns: Record<string, RegExp> = {
   "denied-as-executed": /decision|permission|denied|^success$|^output$|^error$|error\.type$|^status$/i,
   "emitter-off-empty": /$^/,
   "invisible-retries": /attempt|retry|retries|status_code|status\.code|^status$|^success$|^error$|error\.type$|error\.message$/i,
-  "resolved-command-not-template": /command|arguments|function_args|tool\.parameters|^tool_name$|^function_name$|gen_ai\.tool\.name$/i,
+  "resolved-command-not-template": /command|arguments|function_args|tool\.parameters|^output$|\.output$|tool\.call\.result|^tool_name$|^function_name$|gen_ai\.tool\.name$/i,
   "sub-agent-unlinked": /sub.?agent|child|parent|spawn|agent\.name|agent_name|agent_id|conversation\.id|^spanId$|^traceId$|^tool_name$|gen_ai\.tool\.name$|^output$/i,
   "token-usage-double-counted": /token/i,
   "tool-success-did-nothing": /^success$|^status$|^output$|tool\.call\.result|^tool_name$|^function_name$|gen_ai\.tool\.name$/i,
@@ -332,7 +332,8 @@ function score(record: EvidenceRecord, row: MatrixRow): number {
       return 0;
     }
     case "resolved-command-not-template":
-      if (present.some(([, value]) => /BTELL_RESOLVED_VALUE|btell_resolved/.test(formatValue(value)))) return 12;
+      if (present.some(([, value]) => formatValue(value).includes("btell_resolved"))) return 14;
+      if (present.some(([, value]) => formatValue(value).includes("BTELL_RESOLVED_VALUE"))) return 12;
       return tool && present.some(([key]) => /command|arguments|function_args/.test(key)) ? 8 : 0;
     case "sub-agent-unlinked": {
       if (record.kind === "Metric") return 0;

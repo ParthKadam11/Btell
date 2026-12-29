@@ -66,7 +66,7 @@ func TestDedicatedArchivedCaptures(t *testing.T) {
 		want  [4]matrix.Verdict
 	}{
 		{matrix.CheckInvisibleRetries, [4]matrix.Verdict{fail, pass, pass, pass}},
-		{matrix.CheckResolvedCommand, [4]matrix.Verdict{fail, fail, fail, fail}},
+		{matrix.CheckResolvedCommand, [4]matrix.Verdict{pass, pass, fail, pass}},
 		{matrix.CheckSubAgentUnlinked, [4]matrix.Verdict{pass, pass, pass, pass}},
 		{matrix.CheckToolNoEffect, [4]matrix.Verdict{fail, fail, fail, fail}},
 		{matrix.CheckCachedUsageMiscounted, [4]matrix.Verdict{"", "", "", pass}},

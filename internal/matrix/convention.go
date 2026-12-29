@@ -3,7 +3,7 @@ package matrix
 import "strings"
 
 // ChecksVersion identifies the rule set that produced a report.
-const ChecksVersion = "3"
+const ChecksVersion = "4"
 
 const (
 	conventionGenAI         = "gen_ai"

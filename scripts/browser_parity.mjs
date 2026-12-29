@@ -75,6 +75,32 @@ for (const agent of agents) {
   }
 }
 
+// The same archived captures, scored without knowing the expected value.
+for (const agent of agents) {
+  const capture = `runs/${agent}/resolved-command/otlp.json`;
+  const browser = check.evaluateReport([{ path: "otlp.json", text: decode(join(root, capture)) }]);
+  const item = browser.results.find((row) => row.check === "resolved-command-not-template");
+  const want = goVerdicts(capture)[item.check];
+  if (item.verdict !== want || want !== publishedRows.get(`${agent}|${item.check}`)) {
+    console.error("GENERIC", agent, "browser", item.verdict, "go", want);
+    drift += 1;
+  }
+}
+
+const exposed = "gh" + "p_" + "a1B2".repeat(9);
+const jwt = "ey" + "JhbGciOiJIUzI1NiJ9." + "ey" + "JzdWIiOiIxMjM0NTY3ODkwIn0." + "Zx9".repeat(5);
+const cases = JSON.parse(readFileSync(join(root, "internal/matrix/testdata/command_cases.json"), "utf8").replaceAll("{{CREDENTIAL}}", exposed).replaceAll("{{JWT}}", jwt));
+for (const item of cases) {
+  const text = JSON.stringify({ resourceSpans: [{ resource: { attributes: item.resource ?? {} }, scopeSpans: [{ spans: item.records }] }] });
+  const { results } = check.evaluateReport([{ path: "otlp.json", text }]);
+  const row = results.find((result) => result.check === "resolved-command-not-template");
+  const shown = JSON.stringify(results);
+  if (row.verdict !== item.want || ["hunter2", exposed, jwt].some((hidden) => shown.includes(hidden))) {
+    console.error("CASE", item.name, "browser", row.verdict, "want", item.want, row.evidence.observed);
+    drift += 1;
+  }
+}
+
 if (drift) {
   console.error("parity drift", drift);
   process.exit(1);

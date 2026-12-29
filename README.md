@@ -2,7 +2,7 @@
 
 <img src="web/public/favicon.svg" alt="" width="32" height="32">
 
-[![matrix 33/52](https://img.shields.io/badge/matrix-33%2F52-blue)](https://parthkadam11.github.io/Btell/matrix)
+[![matrix 36/52](https://img.shields.io/badge/matrix-36%2F52-blue)](https://parthkadam11.github.io/Btell/matrix)
 [![release v1.2.0](https://img.shields.io/badge/release-v1.2.0-blue)](https://github.com/ParthKadam11/Btell/releases/tag/v1.2.0)
 
 Btell checks the OpenTelemetry log an AI coding agent leaves behind. It asks 13 questions, such as whether a command was allowed, what it cost, and whether a tool that reported success actually did the work. Each result names the record that decided it and a suggested fix.
@@ -64,7 +64,7 @@ btell check --capture ./capture.json --check cost-attribute-missing
 
 Each result is `PASS`, `FAIL`, `NOT-EVALUATED`, or, for a missing or empty capture, left without a verdict. A missing or empty capture never becomes `PASS` or `FAIL`.
 
-One ordinary capture can decide conversation identifiers, token counts, cached-token fields, and cost. Permission, denial, retry, expanded-command, tool-effect, sub-agent, and telemetry-off checks stay `NOT-EVALUATED` until the capture contains that scenario. Pass the folder that holds those extra captures, not only the smoke file.
+One ordinary capture can decide conversation identifiers, token counts, cached-token fields, and cost. Permission, denial, retry, command-context, tool-effect, sub-agent, and telemetry-off checks stay `NOT-EVALUATED` until the capture contains that scenario. Pass the folder that holds those extra captures, not only the smoke file.
 
 ## Run it on every pull request
 
@@ -108,7 +108,7 @@ After a fix, export a new capture and check it again. A check that failed should
 - `denial-reason-mislabelled`: a denial records whether policy or a person blocked it.
 - `denied-action-not-recorded`: a denied action still appears in telemetry.
 - `denied-as-executed`: a denied action is not recorded as a successful execution.
-- `resolved-command-not-template`: the command is recorded after variables are expanded.
+- `resolved-command-not-template`: a command that uses variables can be traced, and its log exposes no secrets.
 - `tool-success-did-nothing`: a tool success can be checked against an independent effect.
 - `cached-tokens-miscounted`: cached-token counts match the independent usage totals.
 - `cost-attribute-missing`: model records carry a cost attribute.
@@ -118,6 +118,20 @@ After a fix, export a new capture and check it again. A check that failed should
 - `invisible-retries`: a failed model request and its retry are both recorded and correlated.
 - `sub-agent-unlinked`: delegated work links back to the parent agent.
 
+### Commands that use variables
+
+Keeping the command exactly as the model wrote it is fine. `resolved-command-not-template` looks only at variables that come from outside the command, such as `$TARGET`, `${TARGET}`, `$env:TARGET`, and `%TARGET%`. Variables assigned inside the same command and text in single quotes are ignored.
+
+Each such command needs one of these on the same tool call:
+
+- `resolved_command`, an expanded copy recorded next to the original.
+- `process.pid` for that tool call, so it can be matched to process logs. A PID on the resource describes the agent itself and does not count.
+- The tool's output. Output does not count when the variable picks the target of a change, as in `rm -rf $TARGET` or `> $LOG`.
+
+Variables named like secrets or connection strings, such as `$API_TOKEN`, `$DB_PASSWORD`, or `$DATABASE_URL`, can stay unexpanded. The check fails if `resolved_command` shows their value in clear text or if a recorded command contains a recognizable credential. Use `[REDACTED]` in place of the value. Once a secret is found, the report withholds command text from its excerpts.
+
+In the published matrix, the test knows the harmless value it used, so a pass requires that value in an expanded command or in the same tool call's output.
+
 ## Supported conventions
 
 - `gen_ai.*` attributes
@@ -126,7 +140,7 @@ After a fix, export a new capture and check it again. A check that failed should
 
 ## Published matrix
 
-The [matrix](https://parthkadam11.github.io/Btell/matrix) is the published result for Claude Code 2.1.178, Codex CLI 0.167.1, Gemini CLI 0.74.1, and GitHub Copilot CLI 1.0.129: 33 passed and 19 gaps across 52 results. It shows the checks against archived captures. Checking your own capture is the usual way in.
+The [matrix](https://parthkadam11.github.io/Btell/matrix) is the published result for Claude Code 2.1.178, Codex CLI 0.167.1, Gemini CLI 0.74.1, and GitHub Copilot CLI 1.0.129: 36 passed and 16 gaps across 52 results. It shows the checks against archived captures. Checking your own capture is the usual way in.
 
 ## Prior work
 

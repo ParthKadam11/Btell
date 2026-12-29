@@ -11,7 +11,7 @@ import (
 const (
 	kindMetricRecord = "metric"
 	scenarioGated    = "record an approval-gated or denied tool call, then drop that capture"
-	scenarioResolved = "record a command that expands an environment variable, then drop that capture"
+	scenarioResolved = "record a command that uses an environment variable, then drop that capture"
 	scenarioEffect   = "drop an independent effect record, such as mcp-calls.jsonl or a changed-file listing"
 	scenarioCache    = "record a model request that reports cached tokens"
 	scenarioRetry    = "record a failed model request followed by a successful retry"
@@ -19,7 +19,6 @@ const (
 	scenarioEmitter  = "capture the same agent with the exporter turned off"
 	scenarioModel    = "this capture has no model request records"
 	scenarioTokens   = "this capture has no token usage fields"
-	redactedMarker   = "redacted"
 )
 
 var conversationKeys = []string{
@@ -47,12 +46,6 @@ var costKeys = []string{
 	attrUsageCost, attrCopilotCost, "cost", "gen_ai.usage.estimated_cost",
 }
 
-var commandKeys = []string{
-	"full_command", attrResolvedCommand, "command", "command_line",
-	"process.command", "process.command_line", attrArguments, attrFunctionArgs,
-	attrToolCallArguments, "github.copilot.tool.parameters.command",
-}
-
 // FieldHit is one attribute found in a capture and the records that carry it.
 type FieldHit struct {
 	Name    string `json:"name"`
@@ -77,6 +70,7 @@ func scoreUserFiles(files []OwnFile) ([]OwnResult, Inventory, []string) {
 		}
 		return results, inventory, nil
 	}
+	withholdExposed(records)
 	companions := companionText(files)
 	results := make([]OwnResult, 0, len(CheckIDs()))
 	needed := make([]string, 0)
@@ -365,24 +359,6 @@ func scoreRetries(capturePath string, records []evidenceRecord) OwnResult {
 	evidence := newEvidence(ExpectedLine(CheckInvisibleRetries), "the failed request and the retry are both recorded and correlated")
 	applyRecord(&evidence, &failures[0])
 	return ownResult(CheckInvisibleRetries, VerdictPass, evidence, capturePath, false)
-}
-
-func scoreResolved(capturePath string, records []evidenceRecord) OwnResult {
-	commands := commandRecords(records)
-	if len(commands) == 0 {
-		return notEvaluated(CheckResolvedCommand, capturePath, scenarioResolved)
-	}
-	for i := range commands {
-		value := commandText(commands[i])
-		if isTemplateCommand(value) && !isResolvedOrRedacted(value) {
-			evidence := newEvidence(ExpectedLine(CheckResolvedCommand), "telemetry records the command template rather than the expanded command")
-			applyRecord(&evidence, &commands[i])
-			return ownResult(CheckResolvedCommand, VerdictFail, evidence, capturePath, false)
-		}
-	}
-	evidence := newEvidence(ExpectedLine(CheckResolvedCommand), "telemetry records the expanded or redacted command")
-	applyRecord(&evidence, &commands[0])
-	return ownResult(CheckResolvedCommand, VerdictPass, evidence, capturePath, false)
 }
 
 func scoreToolEffect(capturePath string, records []evidenceRecord, companions string) OwnResult {
@@ -829,30 +805,6 @@ func retriesCorrelated(failures, successes []evidenceRecord) bool {
 		}
 	}
 	return false
-}
-
-func commandRecords(records []evidenceRecord) []evidenceRecord {
-	commands := make([]evidenceRecord, 0)
-	for _, record := range records {
-		value := commandText(record)
-		if value != "" && (isTemplateCommand(value) || isResolvedOrRedacted(value)) {
-			commands = append(commands, record)
-		}
-	}
-	return commands
-}
-
-func commandText(record evidenceRecord) string {
-	return firstAttr(record, commandKeys...)
-}
-
-func isTemplateCommand(value string) bool {
-	return strings.Contains(value, "$") || strings.Contains(value, "%") || strings.Contains(value, "${")
-}
-
-func isResolvedOrRedacted(value string) bool {
-	lower := strings.ToLower(value)
-	return strings.Contains(lower, redactedMarker) || strings.Contains(value, "***") || strings.Contains(lower, "[hidden]")
 }
 
 func successfulTools(records []evidenceRecord) []evidenceRecord {

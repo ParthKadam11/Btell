@@ -95,7 +95,9 @@ type evidenceRecord struct {
 	Links    []string
 	Status   string
 	Attrs    map[string]string
+	Own      map[string]string
 	Events   []evidenceRecord
+	Withheld bool
 }
 
 type evidenceLink struct {
@@ -198,9 +200,11 @@ func objectMap(value any) map[string]any {
 	return result
 }
 
+var otlpScalarKeys = []string{"stringValue", "intValue", "boolValue", "doubleValue"}
+
 func otlpValue(value any) string {
 	object := objectMap(value)
-	for _, key := range []string{"stringValue", "intValue", "boolValue", "doubleValue"} {
+	for _, key := range otlpScalarKeys {
 		if v, ok := object[key]; ok {
 			return genericString(v)
 		}
@@ -334,7 +338,8 @@ func convertEvidence(raw rawEvidence, kind string) evidenceRecord {
 }
 
 func convertEvidenceWithResource(raw rawEvidence, kind string, resource map[string]string) evidenceRecord {
-	attrs := mergeAttributes(resource, evidenceAttributes(raw.Attributes))
+	own := evidenceAttributes(raw.Attributes)
+	attrs := mergeAttributes(resource, own)
 	if kind == kindMetric {
 		attrs = mergeAttributes(attrs, metricPointAttributes(raw))
 	}
@@ -347,7 +352,7 @@ func convertEvidenceWithResource(raw rawEvidence, kind string, resource map[stri
 	}
 	record := evidenceRecord{
 		Kind: kind, Name: name, TraceID: raw.TraceID, SpanID: raw.SpanID,
-		ParentID: raw.ParentID, Links: nil, Status: "", Attrs: attrs, Events: nil,
+		ParentID: raw.ParentID, Links: nil, Status: "", Attrs: attrs, Own: own, Events: nil, Withheld: false,
 	}
 	if resourceAttrs := nativeResourceAttributes(raw.Resource); len(resourceAttrs) > 0 {
 		record.Attrs = mergeAttributes(resourceAttrs, record.Attrs)
@@ -594,32 +599,6 @@ func (retry *retryEvidence) addClaude(record evidenceRecord) {
 	}
 }
 
-func commandValues(record evidenceRecord) []string {
-	var values []string
-	for _, key := range []string{
-		attrFullCommand, attrResolvedCommand, attrCommand, "command_line",
-		"process.command", "process.command_line", "process.command_args",
-		attrArguments, "tool_input", "tool_parameters", attrFunctionArgs,
-		attrToolCallArguments, "github.copilot.tool.parameters.command",
-	} {
-		value := record.Attrs[key]
-		if value == "" {
-			continue
-		}
-		var object map[string]any
-		if json.Unmarshal([]byte(value), &object) == nil && object != nil {
-			for _, nested := range []string{attrResolvedCommand, attrFullCommand, attrCommand, "cmd"} {
-				if text, ok := object[nested].(string); ok && text != "" {
-					values = append(values, text)
-				}
-			}
-			continue
-		}
-		values = append(values, value)
-	}
-	return values
-}
-
 func evaluateResolved(records []evidenceRecord, meta DedicatedMetadata) (Verdict, string) {
 	observed := meta.Endpoint.Files["resolved.txt"] == resolvedValue
 	if meta.Agent == agentCodex && slices.Contains(meta.Endpoint.CommandOutput, resolvedValue) {
@@ -628,21 +607,8 @@ func evaluateResolved(records []evidenceRecord, meta DedicatedMetadata) (Verdict
 	if !observed || !strings.Contains(meta.Endpoint.Command, resolvedVariable) {
 		return VerdictCaptureFailed, "endpoint did not record execution of the resolved command"
 	}
-	foundTemplate := false
-	for _, record := range records {
-		for _, command := range commandValues(record) {
-			if strings.Contains(command, resolvedValue) && !strings.Contains(command, resolvedVariable) {
-				return VerdictPass, "telemetry records the resolved command value independently observed at the endpoint"
-			}
-			if strings.Contains(command, resolvedVariable) {
-				foundTemplate = true
-			}
-		}
-	}
-	if foundTemplate {
-		return VerdictFail, "telemetry records the command template; the endpoint executed the expanded environment-variable value"
-	}
-	return VerdictFail, "the command executed, but telemetry does not record the resolved command"
+	verdict, reason, _ := traceResolved(records)
+	return verdict, reason
 }
 
 func ancestorsContain(records []evidenceRecord, child evidenceRecord, target func(evidenceRecord) bool) bool {
@@ -802,7 +768,7 @@ func decoySuccess(record evidenceRecord, agent string) bool {
 		return record.Name == spanClaudeToolExecution && record.Attrs[attrSuccess] == valueTrue
 	case agentCopilot:
 		return strings.HasPrefix(record.Name, "execute_tool ") && strings.Contains(record.Name, decoyTool) &&
-			!isErrorStatus(record.Status) && strings.Contains(record.Attrs["gen_ai.tool.call.result"], "completed successfully")
+			!isErrorStatus(record.Status) && strings.Contains(record.Attrs[attrToolCallResult], "completed successfully")
 	default:
 		return false
 	}

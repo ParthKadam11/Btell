@@ -1,4 +1,5 @@
 import { parseCapture, type EvidenceRecord } from "./capture";
+import { safeText, scoreCommands } from "./command";
 import type { Evidence, OwnFile, OwnResult, Verdict } from "./types";
 
 const checks = [
@@ -12,7 +13,7 @@ const expected: Record<string, string> = {
   "denial-reason-mislabelled": "the denial source, such as policy or config",
   "denied-action-not-recorded": "a record of the denied action",
   "denied-as-executed": "the denied action marked as blocked rather than executed",
-  "resolved-command-not-template": "the command as it ran, with variables expanded",
+  "resolved-command-not-template": "enough context to trace a command that uses variables, with secrets kept out of the log",
   "tool-success-did-nothing": "telemetry that distinguishes a reported success from an absent effect",
   "cached-tokens-miscounted": "cached-token counts that match the independent usage totals",
   "cost-attribute-missing": "a cost attribute on every model span",
@@ -28,7 +29,7 @@ const fixes: Record<string, string> = {
   "denial-reason-mislabelled": "record whether a policy or a person denied the action",
   "denied-action-not-recorded": "keep the denied action in telemetry, including the tool name and denial",
   "denied-as-executed": "mark the denied action as blocked or denied, not as a successful execution",
-  "resolved-command-not-template": "record the command after variables are expanded, not only the template",
+  "resolved-command-not-template": "keep the original command and add resolved_command with secrets redacted, or record the tool call's process ID",
   "tool-success-did-nothing": "record an independent effect, or mark the tool result unsuccessful when nothing changed",
   "cached-tokens-miscounted": "emit cached-token counts that match the provider usage for the same request",
   "cost-attribute-missing": "emit gen_ai.usage.cost on the model span, or publish a cost table and mark estimates",
@@ -44,11 +45,10 @@ const inputTokenKeys = ["gen_ai.usage.input_tokens", "input_tokens", "input_toke
 const outputTokenKeys = ["gen_ai.usage.output_tokens", "output_tokens", "output_token_count", "gen_ai.usage.completion_tokens"];
 const cacheTokenKeys = ["gen_ai.usage.cache_read.input_tokens", "gen_ai.usage.cache_read_input_tokens", "cache_read_tokens", "cached_token_count", "cached_content_token_count", "cache_creation_tokens", "cache_write_token_count"];
 const costKeys = ["gen_ai.usage.cost", "github.copilot.cost", "cost", "gen_ai.usage.estimated_cost"];
-const commandKeys = ["full_command", "resolved_command", "command", "command_line", "process.command", "process.command_line", "arguments", "function_args", "gen_ai.tool.call.arguments", "github.copilot.tool.parameters.command"];
 
 const scenarios = {
   gated: "record an approval-gated or denied tool call, then drop that capture",
-  resolved: "record a command that expands an environment variable, then drop that capture",
+  resolved: "record a command that uses an environment variable, then drop that capture",
   effect: "drop an independent effect record, such as mcp-calls.jsonl or a changed-file listing",
   cache: "record a model request that reports cached tokens",
   retry: "record a failed model request followed by a successful retry",
@@ -81,12 +81,12 @@ function first(record: EvidenceRecord, keys: string[]) {
 function result(check: string, verdict: Verdict, observed: string, capture: string, record?: EvidenceRecord, missing?: string[]): OwnResult {
   const evidence: Evidence = {
     span_id: record ? text(record.fields.spanId) : undefined,
-    span_name: record?.name,
+    span_name: record && safeText(record.name),
     record_kind: record?.kind.toLowerCase(),
     missing_attributes: missing,
     expected: expected[check] ?? "",
-    observed,
-    excerpt: record?.name,
+    observed: safeText(observed),
+    excerpt: record && safeText(record.name),
     note: verdict === "NOT-EVALUATED" ? observed : undefined,
   };
   return { check, verdict, evidence, fix: fixes[check] ?? "", capture };
@@ -356,17 +356,12 @@ function scoreCheck(check: string, capture: string, records: EvidenceRecord[], c
     return result(check, "PASS", "the failed request and the retry are both recorded and correlated", capture, failures[0]);
   }
   if (check === "resolved-command-not-template") {
-    const commands = records.filter((record) => {
-      const value = first(record, commandKeys);
-      return value && (value.includes("$") || value.includes("%") || value.includes("${") || /redacted|\*\*\*|\[hidden\]/i.test(value));
-    });
-    if (!commands.length) return pending(check, scenarios.resolved, capture);
-    const template = commands.find((record) => {
-      const value = first(record, commandKeys);
-      return (value.includes("$") || value.includes("%") || value.includes("${")) && !/redacted|\*\*\*|\[hidden\]/i.test(value);
-    });
-    if (template) return result(check, "FAIL", "telemetry records the command template rather than the expanded command", capture, template);
-    return result(check, "PASS", "telemetry records the expanded or redacted command", capture, commands[0]);
+    const found = scoreCommands(records);
+    if (!found) return pending(check, scenarios.resolved, capture);
+    const scored = result(check, found.verdict, found.observed, capture, found.record, found.missing);
+    if (found.fix) scored.fix = found.fix;
+    if (found.excerpt) scored.evidence.excerpt = found.excerpt;
+    return scored;
   }
   if (check === "tool-success-did-nothing") {
     const tools = records.filter((record) => (toolName(record) || record.name.toLowerCase().includes("tool")) && (text(record.fields.success) === "true" || record.name.toLowerCase().includes("execute_tool")));
