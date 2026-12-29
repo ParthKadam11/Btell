@@ -13,18 +13,23 @@ The browser, the command line, the GitHub Action, and the published matrix all r
 
 ## Install
 
-This README describes check set 5. Releases up to v1.2.0 use an older set of 13 checks. Until a newer release is published, build from source with Go 1.26 or newer:
+Download a binary for Linux, macOS, or Windows from the [v1.3.0 release](https://github.com/ParthKadam11/Btell/releases/tag/v1.3.0) and verify it against the `checksums.txt` file there.
+
+With Go 1.26 or newer:
+
+```bash
+go install github.com/ParthKadam11/Btell/cmd/btell@v1.3.0
+```
+
+To build from source:
 
 ```bash
 git clone https://github.com/ParthKadam11/Btell.git
 cd Btell
 go build -o btell ./cmd/btell
-./btell version
 ```
 
-On Windows the binary is `btell.exe`. `btell version` should print `checks_version: 5`.
-
-Prebuilt binaries for Linux, macOS, and Windows are on the [releases page](https://github.com/ParthKadam11/Btell/releases) with a `checksums.txt` file. You can also run `go install github.com/ParthKadam11/Btell/cmd/btell@<tag>`.
+On Windows the binary is `btell.exe`. `btell version` should print `checks_version: 5`. Releases up to v1.2.0 use an older set of 13 checks.
 
 ## Check a capture
 
@@ -68,10 +73,10 @@ For the full set of results, [record your own captures](#record-your-own-capture
 
 The Action checks a capture that already exists. It does not start an agent or collect telemetry, so produce the capture in an earlier step or commit it.
 
-Copy [`examples/github-action.yml`](examples/github-action.yml) and pin a release tag or commit that contains check set 5:
+Copy [`examples/github-action.yml`](examples/github-action.yml):
 
 ```yaml
-- uses: ParthKadam11/Btell@<tag-or-commit>
+- uses: ParthKadam11/Btell@v1.3.0
   with:
     capture: ./captures
     fail-on: FAIL
