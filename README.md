@@ -2,7 +2,7 @@
 
 [![matrix 33/52](https://img.shields.io/badge/matrix-33%2F52-blue)](https://parthkadam11.github.io/Btell/matrix)
 
-Btell checks coding-agent OpenTelemetry data. Drop a capture from your own harness and get a report of which checks fail, the span or log that decided each result, and a suggested fix. Any harness that emits OpenTelemetry works. No adapter is required.
+Btell checks coding-agent OpenTelemetry data. Drop a capture from your own harness and get a report of which checks fail, the span or log that decided each result, and a suggested fix. Scoring requires a supported convention: `gen_ai.*`, `coding_agent.*`, or one of the published vendor dialects. A capture with records and none of those conventions stays NOT-EVALUATED.
 
 **[Drop a capture](https://parthkadam11.github.io/Btell/)** · **[What we found on the four biggest agents](https://parthkadam11.github.io/Btell/matrix)**
 
@@ -71,6 +71,11 @@ Change the agent or collector settings, export a new capture, and drop it again.
 The [matrix](https://parthkadam11.github.io/Btell/matrix) is the published result for Claude Code 2.1.178, Codex CLI 0.167.1, Gemini CLI 0.74.1, and GitHub Copilot CLI 1.0.129. It shows that the checks work. It is not the front door.
 
 A missing or empty capture never becomes PASS or FAIL.
+
+## Prior work
+
+The collision check is in [prior-art.md](<research_notes/Agent telemetry gap opportunity/prior-art.md>): Kovrr is the closest published cross-agent comparison, Origin is a single-harness Claude Code study, and AAIF PR 71 is still unmerged.
+[sources.md](<research_notes/Agent telemetry gap opportunity/sources.md>) verifies those four sources. Both notes are dated 2026-12-27.
 
 ## Supported conventions
 
