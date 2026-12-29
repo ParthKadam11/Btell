@@ -1,12 +1,7 @@
 id: resolved-command-not-template
-gap: a command that uses variables cannot be traced, or its log exposes secrets
+gap: a command that uses a variable cannot be traced from its record
 source: Origin 2026
 applies_to: [span, log]
 assert: |
-  The original command may be kept as written. When it uses an outside variable,
-  the same tool call must also record the expanded command or, in the dedicated
-  scenario, output that shows the value observed at the endpoint.
-  On user captures a per-call process ID also counts, and recorded output counts
-  unless the variable chooses the target of a change. Secret variables may stay
-  unexpanded or redacted, and exposing one in clear text fails the check.
-evidence: logged command + expanded command or tool output + endpoint observed value
+  Keeping the command as the model wrote it is allowed. In the controlled scenario the command prints an environment variable, and the same tool call must record either the expanded command or output that shows the value. This scenario does not test commands that print nothing. On other captures a per-call process ID also counts, output does not count when the variable picks the target of a change, and a credential exposed in clear text fails.
+evidence: logged command + expanded command or tool output + the value seen by the stub model

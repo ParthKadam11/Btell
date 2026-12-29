@@ -81,10 +81,10 @@ func TestCommandContextReadsOTLPStructures(t *testing.T) {
 }
 
 func TestDedicatedCommandIgnoresPromptDumps(t *testing.T) {
-	var meta matrix.DedicatedMetadata
-	meta.Agent, meta.AgentVersion = testAgentCopilot, "1"
+	var meta matrix.Metadata
+	meta.Agent, meta.AgentVersion, meta.Scenario = testAgent, "1", matrix.ScenarioResolved
 	meta.Endpoint.Command = "echo $BTELL_RESOLVED_VALUE"
-	meta.Endpoint.Files = map[string]string{"resolved.txt": "btell_resolved_7f3a"}
+	meta.Endpoint.CommandOutput = []string{"btell_resolved_7f3a"}
 	cases := []struct {
 		name, telemetry string
 		want            matrix.Verdict
@@ -97,9 +97,9 @@ func TestDedicatedCommandIgnoresPromptDumps(t *testing.T) {
 {"name":"tool_result","attributes":{"call_id":"a","output":"btell_resolved_7f3a"}}`, matrix.VerdictPass},
 	}
 	for _, tc := range cases {
-		got, reason := matrix.EvaluateDedicated(matrix.CheckResolvedCommand, []byte(tc.telemetry), meta)
-		if got != tc.want {
-			t.Errorf("%s: got %s (%s), want %s", tc.name, got, reason, tc.want)
+		got := controlled(t, meta, matrix.CheckResolvedCommand, tc.telemetry)
+		if got.Verdict != tc.want {
+			t.Errorf("%s: got %s (%s), want %s", tc.name, got.Verdict, got.Evidence.Observed, tc.want)
 		}
 	}
 }

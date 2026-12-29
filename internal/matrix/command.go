@@ -29,7 +29,6 @@ const (
 	observedOutputOK      = "the original command is recorded with the output of the same tool call"
 	observedProtectedOK   = "secret variables stay unexpanded or redacted"
 	fixExposedValue       = "keep secret variables unexpanded or replace their values with [REDACTED], then rotate any exposed credential"
-	hiddenExcerpt         = "command text withheld because it may contain a secret"
 	wrapperMinimumLength  = 2
 	codexOutputMarker     = "Output:"
 	emptyPlaceholderLimit = 48
@@ -320,8 +319,8 @@ func commandBlocked(attrs map[string]string) bool {
 	if blockedPattern.MatchString(decision) {
 		return true
 	}
-	output := strings.ToLower(attrs[attrOutput])
-	return attrs[attrSuccess] == valueFalse && (strings.Contains(output, "blocked by policy") || strings.Contains(output, "rejected by user") || strings.Contains(output, "exec command rejected"))
+	output := lookup(attrs, callOutputKeys...)
+	return attrs[attrSuccess] == valueFalse && (policyText.MatchString(output) || userText.MatchString(output) || denyText.MatchString(output))
 }
 
 func callKey(record *evidenceRecord) string {
@@ -623,7 +622,7 @@ func safeExcerptValue(record evidenceRecord, key, value string) string {
 	if exposesValue(value) {
 		return withheldValue
 	}
-	if record.Withheld && (slices.Contains(originalCommandKeys, key) || slices.Contains(argumentKeys, key)) {
+	if record.Withheld && (slices.Contains(originalCommandKeys, key) || slices.Contains(argumentKeys, key) || slices.Contains(callOutputKeys, key)) {
 		return withheldValue
 	}
 	return value
@@ -633,7 +632,7 @@ func safeName(name string) string {
 	if exposesValue(name) {
 		return withheldValue
 	}
-	return name
+	return clip(name, nameMaxLength)
 }
 
 // withholdExposed keeps command text out of every excerpt in a report once
@@ -880,7 +879,7 @@ func (call *commandCall) context(variable commandVariable, hasOutput bool) (int,
 	}
 }
 
-func scoreResolved(capturePath string, records []evidenceRecord) OwnResult {
+func scoreResolved(records []evidenceRecord) outcome {
 	var findings []commandFinding
 	for _, call := range commandCalls(records) {
 		if found, ok := call.finding(); ok {
@@ -888,7 +887,7 @@ func scoreResolved(capturePath string, records []evidenceRecord) OwnResult {
 		}
 	}
 	if len(findings) == 0 {
-		return notEvaluated(CheckResolvedCommand, capturePath, scenarioResolved)
+		return skip("no command that uses an outside variable was found in this capture")
 	}
 	sort.SliceStable(findings, func(i, j int) bool {
 		if findings[i].rank != findings[j].rank {
@@ -897,19 +896,16 @@ func scoreResolved(capturePath string, records []evidenceRecord) OwnResult {
 		return findings[i].observed < findings[j].observed
 	})
 	chosen := findings[0]
-	evidence := newEvidence(ExpectedLine(CheckResolvedCommand), chosen.observed)
-	applyRecord(&evidence, chosen.record)
+	keys := slices.Concat(originalCommandKeys, argumentKeys)
 	switch {
 	case chosen.exposed:
-		evidence.Excerpt = safeName(chosen.record.Name) + " {" + hiddenExcerpt + "}"
-		result := ownResult(CheckResolvedCommand, VerdictFail, evidence, capturePath, false)
-		result.Fix = fixExposedValue
-		return result
+		o := fail(chosen.record, chosen.observed, keys...)
+		o.fix = fixExposedValue
+		return o
 	case chosen.missing:
-		evidence.MissingAttributes = []string{attrResolvedCommand}
-		return ownResult(CheckResolvedCommand, VerdictFail, evidence, capturePath, false)
+		return fail(chosen.record, chosen.observed, keys...).lacks(attrResolvedCommand)
 	default:
-		return ownResult(CheckResolvedCommand, VerdictPass, evidence, capturePath, false)
+		return pass(chosen.record, chosen.observed, keys...)
 	}
 }
 
