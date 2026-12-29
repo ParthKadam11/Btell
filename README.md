@@ -1,5 +1,7 @@
 # Btell
 
+<img src="web/public/favicon.svg" alt="" width="32" height="32">
+
 [![matrix 33/52](https://img.shields.io/badge/matrix-33%2F52-blue)](https://parthkadam11.github.io/Btell/matrix)
 
 Btell checks coding-agent OpenTelemetry data. Drop a capture from your own harness and get a report of which checks fail, the span or log that decided each result, and a suggested fix. Scoring requires a supported convention: `gen_ai.*`, `coding_agent.*`, or one of the published vendor dialects. A capture with records and none of those conventions stays NOT-EVALUATED.

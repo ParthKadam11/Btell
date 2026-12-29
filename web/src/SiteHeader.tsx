@@ -1,4 +1,5 @@
 import { Moon, Sun } from "lucide-react";
+import { BrandMark } from "./BrandMark";
 import { useTheme } from "./shared";
 import { IconButton } from "./ui";
 
@@ -11,6 +12,10 @@ export function SiteHeader({ current }: { current: "home" | "matrix" }) {
   return (
     <header className="site-nav">
       <div className="container site-nav-inner">
+        <a className="site-brand" href={homePath}>
+          <BrandMark className="site-brand-mark" />
+          <span>Btell</span>
+        </a>
         <nav aria-label="Site">
           <a href={homePath} aria-current={current === "home" ? "page" : undefined}>Test your harness</a>
           <a href={matrixPath} aria-current={current === "matrix" ? "page" : undefined}>Published matrix</a>

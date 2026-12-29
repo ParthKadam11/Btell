@@ -167,7 +167,13 @@ summary { cursor: pointer; }
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);
   min-block-size: var(--site-nav-height);
 }
-.site-nav nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1.25rem; min-inline-size: 0; }
+.site-brand {
+  display: inline-flex; align-items: center; gap: 0.625rem; flex: none;
+  min-block-size: 2.5rem; margin-inline-end: 0.5rem; color: var(--color-text); text-decoration: none;
+  font-size: 1rem; font-weight: 600; letter-spacing: -0.02em;
+}
+.site-brand-mark { display: block; inline-size: 1.75rem; block-size: 1.75rem; }
+.site-nav nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1.25rem; min-inline-size: 0; margin-inline-end: auto; }
 .site-nav nav a {
   display: inline-flex; align-items: center; min-block-size: 2.5rem;
   color: var(--color-text-secondary); font-size: 0.9375rem; font-weight: 500;
@@ -534,6 +540,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.75rem; line-h
 }
 
 @media (max-width: 40rem) {
+  :root { --site-nav-height: 6.25rem; }
   .container { padding-inline: 1rem; }
   h1 { font-size: 2rem; }
   .drop-steps { grid-template-columns: minmax(0, 1fr); }
@@ -578,8 +585,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.75rem; line-h
   .category-nav { display: none; }
   .reference-layout { gap: 1.5rem; }
   .page-main { padding-block: 1.5rem 2.5rem; }
-  .site-nav-inner { gap: 0.75rem; }
-  .site-nav nav { gap: 0.25rem 0.875rem; }
+  .site-nav-inner { flex-wrap: wrap; gap: 0.25rem 0.75rem; padding-block: 0.25rem; }
+  .site-brand { min-block-size: 2.75rem; margin-inline-end: auto; }
+  .site-nav nav { order: 3; flex: 1 1 100%; gap: 0.25rem 0.875rem; margin-inline-end: 0; }
   .site-nav nav a { font-size: 0.875rem; }
   .filter-group { flex-wrap: wrap; gap: 0.75rem; }
   .filter-button { min-inline-size: 0; }
